@@ -1,0 +1,47 @@
+# How TrainRadar works
+
+TrainRadar is a React and TypeScript app built by Vite. A static host serves the browser bundle and data. The browser calculates train positions, responds to map gestures and draws each ride. Most changes can be tested against the included railway snapshot.
+
+## Follow a train through the code
+
+1. [main.tsx](../src/main.tsx) starts [the loader](../src/core/startup.ts). A small network renders first. A train in a shared URL can load its own tracks before the national download finishes. [links.mjs](../scripts/links.mjs) serves those extracts in development and emits static files at build time.
+2. [catalog.ts](../src/core/catalog.ts) indexes trains and stations. [geometry.ts](../src/core/geometry.ts) reconstructs curves between scheduled stops. [time.ts](../src/core/time.ts) and [motion.ts](../src/core/motion.ts) select each active run and interpolate along its railway.
+3. [App.tsx](../src/App.tsx) connects the map and responsive panel. [controller.ts](../src/ui/controller.ts) owns selection, navigation and follow mode. [useMapClock.ts](../src/ui/useMapClock.ts) handles live time, replay speed and pauses. [preferences.ts](../src/ui/preferences.ts) handles browser storage and appearance. [framing.ts](../src/core/framing.ts) reserves space for the phone panel.
+4. [MapStage.tsx](../src/MapStage.tsx) coordinates MapLibre. [mapInk.ts](../src/mapInk.ts) paints markers and handles hit testing. [placement.ts](../src/core/placement.ts) resolves overlaps. [flatMap.ts](../src/flatMap.ts) provides a canvas fallback.
+5. [useTrainReports.ts](../src/ui/useTrainReports.ts) requests the selected service and ignores replies after you navigate away. [reports.ts](../src/core/reports.ts) validates station codes, timestamps and dates before a report can affect the timetable. [board.ts](../src/core/board.ts) combines scheduled and reported station events.
+6. Opening a ride loads [the viewer](../src/loadViewer.ts) and the [3D renderer](../src/render/). The [scenery guide](rides/README.md) explains what is mapped, modelled or illustrated.
+
+## Find the right interface file
+
+| Change | Start here |
+| --- | --- |
+| Explore, Saved and Nearby | [Discover](../src/ui/Discover.tsx), [Nearby](../src/ui/Nearby.tsx) and [Explore India](../src/ui/ExploreIndia.tsx) |
+| Train search, questions and comparisons | [Search](../src/ui/Search.tsx), [question parsing](../src/core/questions.ts) and [rankings](../src/ui/Rankings.tsx) |
+| Selected service | [Details](../src/ui/Details.tsx), [rolling stock](../src/ui/Equipment.tsx) and [stats](../src/ui/TrainStats.tsx) |
+| Station details | [Station panel](../src/ui/StationPanel.tsx) and [nameboard](../src/ui/StationSign.tsx) |
+| Railway stories | [Reviewed records](../src/core/stories.json), [route matching and timetable facts](../src/core/stories.ts) and [story card](../src/ui/Story.tsx) |
+| Station delays | [Archive builder](../scripts/station_delays.py), [comparison rules](../src/core/delays.ts), [station and map panels](../src/ui/Delays.tsx) and [markers](../src/delayInk.ts) |
+| Mystery station | [Photo selection](../src/core/mystery.json), [daily puzzle](../src/core/mystery.ts), [game](../src/ui/Mystery.tsx), [map](../src/mysteryInk.ts) and [result sharing](../src/ui/ShareResult.tsx) |
+| Filters, clock and settings | [Controls](../src/ui/Controls.tsx), [Map options](../src/ui/MapOptions.tsx) and [About](../src/ui/About.tsx) |
+| 3D views | [Ride controls](../src/ui/RideControls.tsx), [chapters](../src/ui/Chapters.tsx) and [trackside cues](../src/core/alongside.ts) |
+| Visual style | [Design tokens and layout](../src/design.css), feature styles in [ui](../src/ui/) and [map palette](../src/palette.ts) |
+
+## Data conventions
+
+- Coordinates are ordered longitude, latitude. Route distances in the map are kilometres. The 3D renderer uses local metres. A gap with no matched geometry is drawn as a dotted line.
+- Stop times count minutes from midnight on the **origin day**, so they can exceed 1,440. Times are in IST. A train number plus the origin day identifies a particular journey.
+- A schedule, a historically typical time, a forecast and a confirmed arrival have different meanings. Keep the source and age of a report visible. No report means the timetable remains available.
+- [The snapshot](../public/data/snapshot.json) identifies matching versions of the timetable and route packs. [The rebuild guide](../scripts/README.md) describes staged refreshes. The [boundary overlay](map-data.md) has its own distribution terms.
+- Saved trains, searches, preferences and puzzle progress stay in the browser. Nearby matches are computed on the device. External map and terrain requests reveal the area being viewed. On-demand running checks include the requested train or station and relevant date. Preview analytics are off unless explicitly configured.
+- Opening a station or the delay map loads the dated comparison archive on demand. The map reads historical counts. A manual board check can supply recent confirmed arrivals for the selected station. See the [coverage rules](roadmap.md#4-station-disruption-index).
+- Puzzle days follow the IST clock independently of the map clock. Shared links and the QR on the export use the public TrainRadar origin, even when generated from a local preview. They contain only the puzzle date.
+
+## Hosting
+
+The app expects a root path. Use `npm run build` and serve `dist/`. Vite emits a dependency notice and train-specific route extracts. Keep [the response headers](../public/_headers) or equivalent cache and content security rules. The 3D viewer loads lazily, so [the release helper](../scripts/keep-assets.mjs) preserves older hashed files for previously opened tabs.
+
+For Cloudflare the [example config](../wrangler.example.jsonc) has no account or production domain bindings. A maintainer can copy it to the ignored `wrangler.jsonc` and choose their own Worker name. The optional `npm run publish:site` command deploys a prepared build to the authenticated account. It is separate from tests and contributor setup. Review the licence, domain, sharing URLs, metadata and external providers before hosting a fork.
+
+## Review checks
+
+The [GitHub workflow](../.github/workflows/checks.yml) runs the application checks and the small Python fixtures on pull requests and pushes to the main branch. It has read-only repository permissions and no publishing step. Browser tests are local. The [sharing code](../src/core/rideLinks.ts) builds a new link from public train, station and camera fields. The [filters hook](../src/ui/useServiceFilters.ts) keeps map filters independent of the active selection.

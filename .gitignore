@@ -1,0 +1,60 @@
+# Build products and local development
+node_modules/
+dist/
+.cache/
+.vite/
+.venv/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+*.log
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+.DS_Store
+._*
+.idea/
+.vscode/
+.codex/
+
+# Local credentials and deployment settings
+.wrangler/
+/wrangler.jsonc
+/wrangler.toml
+/wrangler.json
+.env*
+!.env.example
+.dev.vars*
+.npmrc
+*.pem
+*.p12
+*.pfx
+*.key
+*.tfstate*
+
+# Generated scenes store the artist's home folder. Commit the generators.
+*.blend
+*.blend[0-9]*
+
+# Private drafts, media exports and one-off launch tools
+/docs/launch/
+/docs/*.zip
+/scripts/launch-*.mjs
+/release/
+
+# The Survey of India overlay is installed separately (npm run setup:map).
+/public/data/india.geojson
+/public/data/borders.geojson
+/public/data/states.geojson
+/public/data/boundaries.bin
+/public/data/neighbours.bin
+/public/data/neighbours.json
+/src/overview.json
+/Outline_of_India/
+/Outline_of_India.rar
+*.osm.pbf
+
+# Full-size print exports are kept locally. The fleet diagram is used by the guide.
+/docs/rides/*.png
+!/docs/rides/fleet.png
