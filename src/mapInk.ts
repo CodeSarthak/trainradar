@@ -41,6 +41,8 @@ export type Ink = {
   station?: string
   delays?: DelayPin[]
   mystery?: MysteryMarks
+  visited?: string[]
+  previewLegs?: import('./core/geometry').Leg[]
   me?: Point
   mark?: Point
   radius?: number
@@ -187,6 +189,62 @@ export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) 
   }
   if (opts.delays) drawDelays(c, view, opts.delays, opts, room, hits)
   if (opts.mystery) drawMystery(c, view, opts, room, hits)
+  // Paint immediately on the fallback map and while MapLibre prepares the
+  // new itinerary. Skip sub-pixel points on long journeys at country scale.
+  if (opts.previewLegs) {
+    const minKm = 36 / 2 ** z
+    const matched = new Path2D(),
+      gaps = new Path2D()
+    for (const leg of opts.previewLegs) {
+      const path = leg.match ? matched : gaps
+      let last = -Infinity
+      for (let i = 0; i < leg.xy.length; i++) {
+        if (leg.ds[i] - last < minKm && i + 1 < leg.xy.length) continue
+        const { x, y } = project(leg.xy[i])
+        if (i === 0) path.moveTo(x, y)
+        else path.lineTo(x, y)
+        last = leg.ds[i]
+      }
+    }
+    c.lineWidth = 8
+    c.strokeStyle = dark ? '#102440' : '#fff'
+    c.stroke(matched)
+    c.stroke(gaps)
+    c.lineWidth = 4.6
+    c.strokeStyle = dark ? '#65b1ff' : '#1469ff'
+    c.stroke(matched)
+    c.setLineDash([3, 6])
+    c.stroke(gaps)
+    c.setLineDash([])
+  }
+  // Give boarding and alighting points priority over place names.
+  if (opts.visited) {
+    const stops = opts.visited
+      .filter((code) => visible(point(code)))
+      .map((code) => ({
+        code,
+        ...project(point(code)),
+      }))
+    for (const { x, y, code } of stops) {
+      const r = opts.hover === code ? 8 : 6
+      disk(c, x, y, r + 4, accent + '44')
+      disk(c, x, y, r, '#ffb532', base, 2.5)
+      room(x, y, 16, 16, true)
+      hits.push({ code, x, y, r: mobile ? 17 : 13 })
+    }
+    for (const { x, y, code } of stops) {
+      c.font = font(740, mobile ? 12 : 13)
+      const title = name(code)
+      const width = c.measureText(title).width + 12
+      for (const dy of [-20, 20, -38, 38]) {
+        if (x < width / 2 || x + width / 2 > w || !room(x, y + dy, width, 18)) continue
+        label(title, x, y + dy, ink, 4)
+        room(x, y, width + 12, 50, true)
+        hits.push({ code, x, y: y + dy, r: 10, width })
+        break
+      }
+    }
+  }
   const focus = sel ? project(sel.position) : undefined
   if (focus && !three) room(focus.x, focus.y, 57, 57, true)
   // Filtered runs take priority over all place names, even on a phone

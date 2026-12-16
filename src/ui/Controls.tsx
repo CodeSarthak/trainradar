@@ -20,6 +20,9 @@ import { Chapters } from './Chapters'
 import { RidePreview, Picture, WindowSeats } from './ExploreIndia'
 import { DelayMapTools } from './Delays'
 import { MysteryMapTools, InspectClue } from './Mystery'
+import { PassportMapTools } from './Passport'
+import { JourneyForm } from './JourneyForm'
+import { RailTicket } from './RailTicket'
 import { MapLayers, Filters, Counts, TimeControls } from './MapOptions'
 import { About, Shortcuts, SceneInfo } from './About'
 
@@ -68,6 +71,7 @@ export function Footer() {
 }
 export function MapTop({ loading }: { loading?: number }) {
   const a = useApp()
+  if (a.passport.active) return <PassportMapTools />
   if (a.delays.pins) return <DelayMapTools />
   if (a.mystery.active) return <MysteryMapTools />
   return (
@@ -211,6 +215,8 @@ const names: Record<Popup, string> = {
   scenery: 'About this view',
   photograph: 'Photography',
   clue: 'Photo clue',
+  logTrip: 'Add journey',
+  railTicket: 'Share ticket',
   artwork: 'India by rail',
   about: 'About',
   layers: 'Map & appearance',
@@ -226,6 +232,7 @@ export function Dialog() {
   const a = useApp(),
     menu = a.menu!
   const dialog = useRef<HTMLDialogElement>(null)
+  const title = menu === 'logTrip' && a.passport.draft.before ? 'Edit journey' : names[menu]
   useEffect(() => {
     const node = dialog.current!
     node.showModal()
@@ -237,7 +244,7 @@ export function Dialog() {
     <dialog
       ref={dialog}
       className={'surface dialog ' + menu + (menu === 'invite' ? ' share' : '')}
-      aria-label={names[menu]}
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
         a.show(undefined)
@@ -248,13 +255,17 @@ export function Dialog() {
     >
       <div className="dialog-inner">
         <header className="split">
-          <h1>{names[menu]}</h1>
+          <h1>{title}</h1>
           <button className="icon close" onClick={() => a.show(undefined)} aria-label="Close menu">
             <X size={18} />
           </button>
         </header>
         <div className="dialog-body" key={menu}>
-          {menu === 'scenery' ? (
+          {menu === 'logTrip' ? (
+            <JourneyForm />
+          ) : menu === 'railTicket' ? (
+            <RailTicket />
+          ) : menu === 'scenery' ? (
             <SceneInfo />
           ) : menu === 'chapters' ? (
             <Chapters />

@@ -29,6 +29,7 @@ Created by **[Sarthak Aggarwal](https://x.com/_sarthak4)**. TrainRadar is an ind
 - **Read a railway story.** Open the [Kerala Express](https://trainradar.co.in/?train=12625) and see where it spends its two midnights. Try the [Churchgate board](https://trainradar.co.in/?station=CCG) to find out where Mumbai locals once ended their journeys.
 - **[Compare station delays](https://trainradar.co.in/?delays=1).** Choose one of seven recorded days and compare late arrivals with the same services on earlier days. Use **Check reports** on a station board for the last two hours when enough fresh reports are available.
 - **[Play Mystery Station](https://trainradar.co.in/?mystery=today).** Identify a station from one photograph. Pick it on the map or search by name, then share a ticket that keeps the answer secret. A new puzzle arrives at midnight IST.
+- **[Start a Rail Passport](https://trainradar.co.in/?passport=1).** Tap **Log ride** on a train, choose your stops and boarding date, and watch your personal map fill in. [Share a year by rail](docs/rail-passport.md) with kilometres travelled, stations visited and your longest ride. The log stays in this browser.
 - **Take a window seat.** Look [left towards Delhi](https://trainradar.co.in/?train=22440&view=3d&camera=window&light=day&sight=ghanta-ghar) or [right towards Katra](https://trainradar.co.in/?train=22439&view=3d&camera=window&light=day&sight=ghanta-ghar) to see Ludhiana’s clock tower. Compare it with the [photo archive](https://trainradar.co.in/photos/credits).
 
 On desktop, use `R` for the route, `F` to follow, `3` for a ride, `T` for the map clock and `D` for dark mode.
@@ -62,7 +63,7 @@ For a first pull request, try a [story](src/core/stories.json), [station name co
 | `npm run preview` | Serve the built site locally |
 | `npm run test:browser` | Phone and desktop flows, including search, boards, sharing and 3D rides |
 | `npm run test:interactions` | Map selection, touch interactions and recovery when a 3D download fails |
-| `npm run test:features` | Railway stories, delay comparisons, daily puzzles, PNG downloads and QR codes |
+| `npm run test:features` | Rail Passport, railway stories, delay comparisons, daily puzzles, PNG downloads and QR codes |
 | `npm run check:public` | Files Git would include, local paths, sensitive settings and documentation links |
 
 Build before running browser tests. They use installed Chrome by default. See the [contributor guide](CONTRIBUTING.md) for browser options, Python tests and ways to help.

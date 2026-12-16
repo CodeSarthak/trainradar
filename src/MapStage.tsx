@@ -9,6 +9,7 @@ import { type Point, type Train, name, groups, stationRole } from './core/catalo
 import { type Run, run, distanceCovered, speedText } from './core/motion'
 import { route, trackLines, bearing, positionAt, clamp, km } from './core/geometry'
 import { type ClockState, instant } from './core/time'
+import type { TravelMap } from './core/passport'
 import { atlas, flatMap, type FlatController } from './flatMap'
 import { borderLabels } from './borderLabels'
 import { loadViewer } from './loadViewer'
@@ -23,6 +24,7 @@ export type MapTarget =
   | { kind: 'home' }
   | { kind: 'point'; p: Point; z: number; tilt?: boolean; immediate?: boolean; results?: boolean }
   | { kind: 'route'; train: Train }
+  | { kind: 'passport'; legs: TravelMap['legs'] }
   | { kind: 'pose'; value: Pose }
   | { kind: 'stay' }
 export type MapAPI = { pose: () => Pose; center: () => Point; zoom: () => number }
@@ -30,6 +32,7 @@ export type MapProps = {
   api: RefObject<MapAPI | null>
   target: MapTarget
   runs: Run[]
+  passport?: TravelMap
   selected?: Run
   station?: string
   delays?: import('./core/delays').DelayPin[]
@@ -78,7 +81,10 @@ function padding(p: MapProps) {
   const width = innerWidth > 1050 ? 382 : innerWidth > 855 ? 346 : 316
   // Keep both ends of a route and the selected train away from the row of
   // location controls on the right, including when the panel changes height.
-  const fitted = p.target.kind === 'route' || (p.target.kind === 'point' && p.target.results)
+  const fitted =
+    p.target.kind === 'route' ||
+    p.target.kind === 'passport' ||
+    (p.target.kind === 'point' && p.target.results)
   return {
     left: p.small || p.fullscreen ? 0 : Math.min(width + 16, innerWidth * 0.48),
     right: p.small ? (fitted ? 51 : 0) : 24,
@@ -105,18 +111,16 @@ function initial(p: MapProps) {
     pitch: 0,
   }
 }
-function itinerary(sel?: Run): GeoJSON.FeatureCollection {
+function itinerary(sel?: Run, passport?: TravelMap): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = []
-  if (sel) {
-    const trip = route(sel.train)
-    trip.legs.forEach((l, i) => {
-      features.push({
-        type: 'Feature',
-        properties: { matched: l.match, past: i < sel.index },
-        geometry: { type: 'LineString', coordinates: l.xy },
-      })
+  const legs = passport?.legs ?? (sel && route(sel.train).legs)
+  legs?.forEach((l, i) => {
+    features.push({
+      type: 'Feature',
+      properties: { matched: l.match, past: !!sel && i < sel.index },
+      geometry: { type: 'LineString', coordinates: l.xy },
     })
-  }
+  })
   return { type: 'FeatureCollection', features }
 }
 const currentRun = (s: MapProps) => {
@@ -181,6 +185,7 @@ export function MapStage(props: MapProps) {
   const [tilt, setTilt] = useState(0)
   const [tip, setTip] = useState<Hit>()
   const draw = useRef<() => void>(() => {})
+  const paintedPassport = useRef<TravelMap | undefined>(undefined)
   const lastUser = useRef(0),
     isAuto = useRef(true),
     paused = useRef(false)
@@ -417,6 +422,11 @@ export function MapStage(props: MapProps) {
           runs: p.runs,
           station: p.station,
           delays: p.delays,
+          visited: p.passport?.ends,
+          previewLegs:
+            p.passport && (paintedPassport.current !== p.passport || !m.isSourceLoaded('itinerary'))
+              ? p.passport.legs
+              : undefined,
           mystery: p.mystery,
           me: p.me,
           mark: p.mark,
@@ -428,7 +438,7 @@ export function MapStage(props: MapProps) {
           places,
           captions,
           now,
-          showStations: !!p.mystery || (!p.delays && p.settings.stations),
+          showStations: !!p.mystery || (!p.delays && !p.passport && p.settings.stations),
           filtered: p.filtered,
           showNames: p.settings.labels,
           labels: p.settings.labels,
@@ -557,7 +567,12 @@ export function MapStage(props: MapProps) {
     })
     m.on('contextmenu', (e) => {
       e.preventDefault()
-      if (!state.current.three && !state.current.delays && !state.current.mystery)
+      if (
+        !state.current.three &&
+        !state.current.delays &&
+        !state.current.mystery &&
+        !state.current.passport
+      )
         state.current.onPlace(e.lngLat.toArray())
     })
     m.on('mousemove', (e) => {
@@ -654,8 +669,19 @@ export function MapStage(props: MapProps) {
     const m = map.current
     if (!m || !ready) return
     const src = m.getSource('itinerary') as GeoJSONSource | undefined
-    src?.setData(itinerary(props.selected))
+    const passport = props.passport
+    const loaded = () => {
+      paintedPassport.current = passport
+      draw.current()
+    }
+    if (passport) m.once('idle', loaded)
+    else paintedPassport.current = undefined
+    src?.setData(itinerary(props.selected, passport))
+    return () => {
+      m.off('idle', loaded)
+    }
   }, [
+    props.passport,
     props.selected?.id,
     props.selected?.index,
     ready,
@@ -725,9 +751,10 @@ export function MapStage(props: MapProps) {
       m.easeTo({ ...t.value, padding: pad, duration: duration(480) })
       return
     }
-    if (t.kind === 'route') {
+    if (t.kind === 'route' || t.kind === 'passport') {
       const bounds = new LngLatBounds()
-      for (const l of route(t.train).legs) for (const a of l.xy) bounds.extend(a)
+      const legs = t.kind === 'passport' ? t.legs : route(t.train).legs
+      for (const l of legs) for (const a of l.xy) bounds.extend(a)
       // Fit in the space between the inspector and the controls. Computing
       // this directly avoids reusing the previous view's padding a second time.
       const nw = MercatorCoordinate.fromLngLat(bounds.getNorthWest())
@@ -794,7 +821,7 @@ export function MapStage(props: MapProps) {
     if (m.isMoving() || p.suspended) return
     if (p.target.kind === 'home' && isAuto.current)
       m.easeTo({ ...initial(p), duration: duration(260) })
-    else if (p.follow || p.station || p.target.kind === 'route')
+    else if (p.follow || p.station || p.target.kind === 'route' || p.target.kind === 'passport')
       m.easeTo({ padding: padding(p), duration: duration(260) })
   }, [props.inset, props.small, props.fullscreen])
   useEffect(() => {
@@ -873,7 +900,7 @@ export function MapStage(props: MapProps) {
             <button aria-label="Show all India" title="Show all India" onClick={props.home}>
               <MapPinned />
             </button>
-            {!props.delays && !props.mystery && (
+            {!props.delays && !props.mystery && !props.passport && (
               <>
                 <button aria-label="My location" title="My location" onClick={props.locate}>
                   <LocateFixed />

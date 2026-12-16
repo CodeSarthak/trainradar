@@ -36,6 +36,8 @@ test('the phone camera reserves the space occupied by the active sheet', () => {
   assert.equal(sheetInset(844, 'mini', { train: true }), 110)
   assert.equal(sheetInset(844, 'half', { train: true }), 346)
   assert.equal(sheetInset(844, 'half', { station: true }), 354)
+  assert.equal(sheetInset(844, 'half', { passport: true }), 414)
+  assert.equal(sheetInset(568, 'half', { passport: true }), 278)
   assert.equal(sheetInset(844, 'full', { station: true }), 764)
   assert.equal(sheetInset(844, 'full', { three: true, train: true }), 187)
   assert.equal(sheetInset(844, 'half', { three: true, fullscreen: true }), 0)

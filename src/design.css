@@ -6,6 +6,7 @@
 @import './ui/delays.css';
 @import './ui/story.css';
 @import './ui/mystery.css';
+@import './ui/passport.css';
 
 :root {
   --safe-top: env(safe-area-inset-top, 0px);

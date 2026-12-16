@@ -130,11 +130,12 @@ export function About() {
       </p>
       <h3>Privacy</h3>
       <p>
-        Saved trains, searches, settings and puzzle progress stay in your browser. A shared puzzle
-        ticket includes the date, result and number of hints. Nearby matching runs on your device.
-        Map providers receive tile requests for the area you view. On trainradar.co.in, Cloudflare
-        Web Analytics measures visits and page performance. Checks send the selected train, date or
-        station codes to the report provider.
+        Saved trains, searches, settings, Rail Passport journeys and puzzle progress stay in your
+        browser. Your annual ticket shows totals. You can choose to include the station codes for
+        your longest ride. A shared puzzle ticket includes the date, result and number of hints.
+        Nearby matching runs on your device. Map providers receive tile requests for the area you
+        view. On trainradar.co.in, Cloudflare Web Analytics measures visits and page performance.
+        Checks send the selected train, date or station codes to the report provider.
       </p>
       {!a.small && (
         <button className="wide-link" onClick={() => a.show('shortcuts')}>

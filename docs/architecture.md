@@ -22,6 +22,7 @@ TrainRadar is a React and TypeScript app built by Vite. A static host serves the
 | Railway stories | [Reviewed records](../src/core/stories.json), [route matching and timetable facts](../src/core/stories.ts) and [story card](../src/ui/Story.tsx) |
 | Station delays | [Archive builder](../scripts/station_delays.py), [comparison rules](../src/core/delays.ts), [station and map panels](../src/ui/Delays.tsx) and [markers](../src/delayInk.ts) |
 | Mystery station | [Photo selection](../src/core/mystery.json), [daily puzzle](../src/core/mystery.ts), [game](../src/ui/Mystery.tsx), [map](../src/mysteryInk.ts) and [result sharing](../src/ui/ShareResult.tsx) |
+| Rail Passport | [Journey data and totals](../src/core/passport.ts), [local storage](../src/ui/usePassport.ts), [log and map](../src/ui/Passport.tsx), [editing](../src/ui/JourneyForm.tsx) and [ticket export](../src/ui/RailTicket.tsx) |
 | Filters, clock and settings | [Controls](../src/ui/Controls.tsx), [Map options](../src/ui/MapOptions.tsx) and [About](../src/ui/About.tsx) |
 | 3D views | [Ride controls](../src/ui/RideControls.tsx), [chapters](../src/ui/Chapters.tsx) and [trackside cues](../src/core/alongside.ts) |
 | Visual style | [Design tokens and layout](../src/design.css), feature styles in [ui](../src/ui/) and [map palette](../src/palette.ts) |
@@ -34,6 +35,7 @@ TrainRadar is a React and TypeScript app built by Vite. A static host serves the
 - [The snapshot](../public/data/snapshot.json) identifies matching versions of the timetable and route packs. [The rebuild guide](../scripts/README.md) describes staged refreshes. The [boundary overlay](map-data.md) has its own distribution terms.
 - Saved trains, searches, preferences and puzzle progress stay in the browser. Nearby matches are computed on the device. External map and terrain requests reveal the area being viewed. On-demand running checks include the requested train or station and relevant date. Preview analytics are off unless explicitly configured.
 - Opening a station or the delay map loads the dated comparison archive on demand. The map reads historical counts. A manual board check can supply recent confirmed arrivals for the selected station. See the [coverage rules](roadmap.md#4-station-disruption-index).
+- A [Rail Passport](rail-passport.md) stores the boarding date, train number, ordered stop codes and mapped distance in local storage. This date records when the passenger boarded, even on day two of a train’s run. The public link and ticket QR use only `?passport=1`. Keep log entries out of URLs, network requests, reports and analytics.
 - Puzzle days follow the IST clock independently of the map clock. Shared links and the QR on the export use the public TrainRadar origin, even when generated from a local preview. They contain only the puzzle date.
 
 ## Hosting

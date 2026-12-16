@@ -19,6 +19,8 @@ import { instant, realTime, simulation, today, MIN, DAY, start } from '../core/t
 import { useTrainReports } from './useTrainReports'
 import { useDelays } from './useDelays'
 import { useMystery } from './useMystery'
+import { usePassport } from './usePassport'
+import type { RailTrip } from '../core/passport'
 import { apart, sharedDay } from '../core/mystery'
 import { nearestStations } from '../core/explore'
 import { useMapClock } from './useMapClock'
@@ -36,6 +38,7 @@ export type Page =
   | { kind: 'explore' }
   | { kind: 'near'; p?: Point; label?: string }
   | { kind: 'saved' }
+  | { kind: 'passport' }
   | { kind: 'india' }
   | { kind: 'mystery'; date?: number }
   | { kind: 'delays'; index: number; filter?: 'all' | 'high' | 'low'; query?: string }
@@ -55,6 +58,8 @@ export type Page =
       sort: 'distance' | 'busy' | 'speed' | 'parcel' | 'special'
     }
 export type Popup =
+  | 'logTrip'
+  | 'railTicket'
   | 'invite'
   | 'chapters'
   | 'scenery'
@@ -78,6 +83,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   const hasRails = (num: string) => tracks || !!priority?.includes(linkKey(num) || '')
   const complete = phase !== 'preview' && phase !== 'offline'
   const [page, setPage] = useState<Page>(initialPage)
+  const passport = usePassport(page.kind === 'passport', tracks)
   const mystery = useMystery(
     page.kind === 'mystery',
     page.kind === 'mystery' ? page.date : undefined,
@@ -106,6 +112,12 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   const [three, setThree] = useState(false)
   const [follow, setFollow] = useState(false)
   const [view, setView] = useState<MapTarget>({ kind: 'home' })
+  useEffect(() => {
+    if (passport.map) {
+      const { legs } = passport.map
+      setView(legs.length ? { kind: 'passport', legs } : { kind: 'home' })
+    }
+  }, [passport.map, size.width, size.height])
   const [location, setLocation] = useState<Point>()
   const [placing, setPlacing] = useState(false)
   const [locating, setLocating] = useState(false)
@@ -194,6 +206,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     train: Boolean(selected),
     station: Boolean(station),
     mystery: mystery.active,
+    passport: passport.active,
   })
   useEffect(
     () => () => {
@@ -236,6 +249,14 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     const f = clock.live ? fixes : {}
     const d = closestDay(t, ts, f)
     return run(t, d, ts, f[runId(t, d)])
+  }
+  function openLog(num?: string, before?: RailTrip) {
+    passport.setDraft({ num, before })
+    show('logTrip')
+  }
+  function openPassport() {
+    passport.setSelected('')
+    navigate({ kind: 'passport' }, { replace: passport.active })
   }
   function bookmark(id: string) {
     const on = saved.includes(id)
@@ -742,7 +763,9 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
       iso && /^\d{4}-\d\d-\d\d$/.test(iso)
         ? Math.floor(Date.parse(iso + 'T00:00Z') / DAY)
         : undefined
-    if (url.searchParams.has('mystery')) {
+    if (url.searchParams.has('passport')) {
+      openPassport()
+    } else if (url.searchParams.has('mystery')) {
       showMystery(sharedDay(url.searchParams.get('mystery'), today(Date.now())))
     } else if (url.searchParams.has('delays')) {
       showDelays()
@@ -821,13 +844,14 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
         event.repeat
       )
         return
+      if (menu) return
       if (event.key === '/' && !three) {
         event.preventDefault()
-        if (page.kind === 'delays' || page.kind === 'mystery') {
+        if (passport.active) openLog()
+        else if (page.kind === 'delays' || page.kind === 'mystery') {
           sheet.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
         } else if (page.kind !== 'search') find()
       }
-      if (menu) return
       if (event.key === 'f' && selected && !three) focus()
       if (event.key === 'r' && selected && !three) fullRoute()
       if (event.key === '3' && selected) {
@@ -845,6 +869,9 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   })
   return {
     phase,
+    passport,
+    openPassport,
+    openLog,
     delays,
     showDelays,
     mystery,
