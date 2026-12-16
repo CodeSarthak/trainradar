@@ -11,6 +11,7 @@ import {
   Shuffle,
   Sparkles,
   TrendingUp,
+  Tickets,
 } from 'lucide-react'
 import { PhotoArchive } from './Photos'
 import { groups, numbered, numberFormat } from '../core/catalog'
@@ -21,6 +22,7 @@ import { Cities } from './Search'
 import { Posters } from './ExploreIndia'
 import { Nearby } from './Nearby'
 import { DailyPhoto } from './Mystery'
+import { PassportLink } from './Passport'
 
 export function Nav() {
   const a = useApp()
@@ -151,6 +153,11 @@ function Explore() {
         <span>7-day map</span>
         <ChevronRight size={14} />
       </button>
+      <button className="delay-explore" onClick={a.openPassport}>
+        <Tickets size={17} /> Rail Passport
+        <span>My journeys</span>
+        <ChevronRight size={14} />
+      </button>
       <PhotoArchive />
       <Heading title="Jump to a city" />
       <Cities />
@@ -196,5 +203,14 @@ function Saved() {
 }
 export function Landing() {
   const a = useApp()
-  return a.page.kind === 'near' ? <Nearby /> : a.page.kind === 'saved' ? <Saved /> : <Explore />
+  return a.page.kind === 'near' ? (
+    <Nearby />
+  ) : a.page.kind === 'saved' ? (
+    <>
+      <PassportLink />
+      <Saved />
+    </>
+  ) : (
+    <Explore />
+  )
 }

@@ -112,25 +112,6 @@ export function flatMap(
       y: cy + (ordinate(center[1]) - ordinate(y)) * scale,
     })
     atlas(base, project, zoom, a.dark, 0)
-    const c = base.getContext('2d')!
-    if (a.selected) {
-      const trip = route(a.selected.train)
-      for (const l of trip.legs) {
-        c.beginPath()
-        for (const pt of l.xy) {
-          const { x, y } = project(pt)
-          c.lineTo(x, y)
-        }
-        c.lineWidth = 7
-        c.strokeStyle = a.dark ? '#14283c' : '#fff'
-        c.stroke()
-        c.lineWidth = 4
-        c.setLineDash(l.match ? [] : [3, 6])
-        c.strokeStyle = a.dark ? '#72b9ff' : '#1272ff'
-        c.stroke()
-        c.setLineDash([])
-      }
-    }
     hits = railInk(
       ink,
       {
@@ -144,7 +125,9 @@ export function flatMap(
       {
         captions: [],
         dark: a.dark,
-        showStations: !!a.mystery || (!a.delays && a.settings.stations),
+        showStations: !!a.mystery || (!a.delays && !a.passport && a.settings.stations),
+        visited: a.passport?.ends,
+        previewLegs: a.passport?.legs ?? (a.selected && route(a.selected.train).legs),
         delays: a.delays,
         mystery: a.mystery,
         filtered: a.filtered,
@@ -177,12 +160,12 @@ export function flatMap(
       center = t.value.center
       zoom = t.value.zoom
     }
-    if (t.kind === 'route') {
+    if (t.kind === 'route' || t.kind === 'passport') {
       let left = Infinity,
         right = -Infinity,
         top = -Infinity,
         bottom = Infinity
-      for (const l of route(t.train).legs)
+      for (const l of t.kind === 'passport' ? t.legs : route(t.train).legs)
         for (const [x, y] of l.xy) {
           left = Math.min(x, left)
           right = Math.max(x, right)
@@ -257,7 +240,8 @@ export function flatMap(
   }
   const menu = (e: MouseEvent) => {
     e.preventDefault()
-    if (!props().delays && !props().mystery) props().onPlace(toPoint(e.clientX, e.clientY))
+    if (!props().delays && !props().mystery && !props().passport)
+      props().onPlace(toPoint(e.clientX, e.clientY))
   }
   const abort = new AbortController(),
     opts = { signal: abort.signal }

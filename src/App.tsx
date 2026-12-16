@@ -11,6 +11,7 @@ import { TrainTitle, TrainPanel } from './ui/Details'
 import { MapTop, Legend, Footer, Dialog, Credit } from './ui/Controls'
 import { DelayPanel, DelayKey } from './ui/Delays'
 import { MysteryPanel } from './ui/Mystery'
+import { PassportPanel } from './ui/Passport'
 import { StationPanel } from './ui/StationPanel'
 import { RideControls } from './ui/RideControls'
 import { Titlebar } from './ui/common'
@@ -98,17 +99,19 @@ function Panel() {
               <strong>
                 {a.station
                   ? name(a.station)
-                  : page.kind === 'mystery'
-                    ? 'Mystery station'
-                    : page.kind === 'delays'
-                      ? 'Station delays'
-                      : page.kind === 'between'
-                        ? 'Between stations'
-                        : page.kind === 'search'
-                          ? page.scope
-                            ? a.runs.length + ' matching trains'
-                            : 'Search'
-                          : 'Explore'}
+                  : page.kind === 'passport'
+                    ? 'Rail Passport'
+                    : page.kind === 'mystery'
+                      ? 'Mystery station'
+                      : page.kind === 'delays'
+                        ? 'Station delays'
+                        : page.kind === 'between'
+                          ? 'Between stations'
+                          : page.kind === 'search'
+                            ? page.scope
+                              ? a.runs.length + ' matching trains'
+                              : 'Search'
+                            : 'Explore'}
               </strong>
             )}{' '}
             <ChevronUp size={16} />
@@ -144,6 +147,8 @@ function Panel() {
                   <DelayPanel />
                 ) : page.kind === 'mystery' ? (
                   <MysteryPanel key={a.mystery.day} />
+                ) : page.kind === 'passport' ? (
+                  <PassportPanel />
                 ) : page.kind === 'station' ? (
                   <StationPanel />
                 ) : page.kind === 'train' ? (
@@ -188,13 +193,14 @@ export function App({
         <MapStage
           api={a.api}
           target={a.view}
-          runs={a.delays.pins || a.mystery.active ? [] : a.runs}
+          runs={a.delays.pins || a.mystery.active || a.passport.active ? [] : a.runs}
+          passport={a.passport.map}
           delays={a.delays.markers}
           mystery={a.mystery.marks}
           selected={studio ? undefined : a.selected}
           suspended={studio}
           station={a.station || a.spotlight || undefined}
-          me={a.mystery.active || a.delays.pins ? undefined : a.location}
+          me={a.mystery.active || a.delays.pins || a.passport.active ? undefined : a.location}
           mark={a.mark}
           radius={a.mark ? a.radius : undefined}
           settings={a.settings}
@@ -215,7 +221,11 @@ export function App({
           dismiss={a.dismiss}
           onPlace={(p) => (a.mystery.active ? a.guessPoint(p) : a.pin(p))}
           onGesture={a.gesture}
-          home={a.delays.pins || a.mystery.active ? () => a.setView({ kind: 'home' }) : a.home}
+          home={
+            a.delays.pins || a.mystery.active || a.passport.active
+              ? () => a.setView({ kind: 'home' })
+              : a.home
+          }
           locate={() => a.locate()}
           drop={a.drop}
           leave3D={a.leave3D}
@@ -231,7 +241,10 @@ export function App({
         ) : (
           <>
             <MapTop loading={phase === 'preview' || phase === 'timetable' ? percent : undefined} />
-            {!a.small && !a.mystery.active && (a.delays.pins ? <DelayKey /> : <Legend />)}
+            {!a.small &&
+              !a.mystery.active &&
+              !a.passport.active &&
+              (a.delays.pins ? <DelayKey /> : <Legend />)}
             <Panel />
           </>
         )}

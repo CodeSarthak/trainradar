@@ -11,6 +11,7 @@ import {
   Route,
   TrainFront,
   TriangleAlert,
+  TicketPlus,
   Play,
 } from 'lucide-react'
 import { name, stations, numberFormat, unitArt } from '../core/catalog'
@@ -434,7 +435,24 @@ export function TrainPanel() {
   const tab = a.routeTab
   return (
     <>
-      <Back label="Back" id={r.train.num} close />
+      <Back
+        label="Back"
+        id={r.train.num}
+        close
+        action={
+          !r.train.external &&
+          r.train.group !== 7 && (
+            <button
+              className="text-btn log-ride"
+              title="Add to Rail Passport"
+              aria-label="Add to Rail Passport"
+              onClick={() => a.openLog(r.train.num)}
+            >
+              <TicketPlus size={16} /> Log ride
+            </button>
+          )
+        }
+      />
       <TrainTitle r={r} />
       <Journey r={r} />
       <nav className="tabs sticky-tabs">

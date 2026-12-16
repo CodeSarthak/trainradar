@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { preview } from 'vite'
 import { chromium, webkit } from 'playwright'
 import { read } from './data.mjs'
+import { passportChecks } from './passport.mjs'
 import { installNetwork, stationTrains } from '../src/core/catalog.ts'
 import { enabled } from '../src/core/motion.ts'
 import { MIN, start, today } from '../src/core/time.ts'
@@ -137,7 +138,7 @@ async function features(browser, engine, width) {
     const overflow = await page.evaluate(() =>
       [
         ...document.querySelectorAll(
-          '.sheet,.sheet-page,.delay-filters,.delay-map-top,.rail-story,.mystery-actions,.mystery-options,.daily-photo,.result-links,.mystery-pick,.mystery-game',
+          '.sheet,.sheet-page,.delay-filters,.delay-map-top,.rail-story,.mystery-actions,.mystery-options,.daily-photo,.result-links,.mystery-pick,.mystery-game,.passport-form,.passport-tools,.passport-actions,.passport-row,.dialog-body',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 2)
@@ -163,10 +164,8 @@ async function features(browser, engine, width) {
     if (phone) await page.touchscreen.tap(x, y)
     else await page.mouse.click(x, y)
   }
-  const checkExport = async () => {
-    await click('.share-result')
-    await visible('.result-links [download]')
-    const png = await loc('.result-preview img').evaluate(async (img) => {
+  const checkTicket = async (image, button, filename, href, shot) => {
+    const png = await loc(image).evaluate(async (img) => {
       await img.decode()
       const canvas = document.createElement('canvas')
       canvas.width = img.naturalWidth
@@ -175,13 +174,13 @@ async function features(browser, engine, width) {
       return canvas.toDataURL()
     })
     if (shots)
-      writeFileSync(resolve(shots, tag + '-ticket.png'), Buffer.from(png.split(',')[1], 'base64'))
+      writeFileSync(
+        resolve(shots, tag + '-' + shot + '.png'),
+        Buffer.from(png.split(',')[1], 'base64'),
+      )
     if (!phone) {
-      const [download] = await Promise.all([
-        page.waitForEvent('download'),
-        click('.result-links [download]'),
-      ])
-      assert.equal(download.suggestedFilename(), 'TrainRadar-mystery-2026-12-17.png')
+      const [download] = await Promise.all([page.waitForEvent('download'), click(button)])
+      assert.equal(download.suggestedFilename(), filename)
       const saved = readFileSync(await download.path())
       assert.equal(saved.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
       assert.equal(saved.readUInt32BE(16), 1080)
@@ -200,13 +199,28 @@ async function features(browser, engine, width) {
         ctx.drawImage(img, 0, 0)
         return window.jsQR(ctx.getImageData(0, 0, 1080, 1080).data, 1080, 1080)?.data
       }, png)
-      assert.equal(qr, 'https://trainradar.co.in/?mystery=2026-12-17')
+      assert.equal(qr, href)
     } finally {
       await scanner.close()
     }
+  }
+  const checkExport = async () => {
+    await click('.share-result')
+    await visible('.result-links [download]')
+    await checkTicket(
+      '.result-preview img',
+      '.result-links [download]',
+      'TrainRadar-mystery-2026-12-17.png',
+      'https://trainradar.co.in/?mystery=2026-12-17',
+      'ticket',
+    )
     await snap('export')
   }
   try {
+    await passportChecks({ page, open, click, loc, visible, snap, checkTicket, phone })
+    assert.deepEqual(errors, [])
+    console.log(tag, 'Rail Passport map, journey log and ticket OK')
+    if (process.env.TEST_PASSPORT) return
     await open('?delays=1')
     await visible('.delay-list button')
     await snap('delays')

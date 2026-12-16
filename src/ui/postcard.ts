@@ -11,6 +11,7 @@ import { shortName } from '../core/sights'
 import { dayLabel, fmt, duration } from '../core/time'
 import { hintLabel } from '../core/mystery'
 import type { Adventure } from '../core/rides'
+import type { ticketFigures } from '../core/passport'
 
 export type CardInfo = {
   train?: Train
@@ -20,6 +21,7 @@ export type CardInfo = {
   dark: boolean
   href: string
   mystery?: { score: string; hints: number }
+  passport?: ReturnType<typeof ticketFigures>
 }
 
 async function image(src: string) {
@@ -46,7 +48,7 @@ async function cover(dark: boolean, poster: SVGSVGElement | null) {
 // Render locally. Only a public train, station or scenic link is encoded.
 // The times on a journey card are the scheduled times, so it can be kept.
 export async function postcard(
-  { train: t, station, day, scene, dark, href, mystery }: CardInfo,
+  { train: t, station, day, scene, dark, href, mystery, passport }: CardInfo,
   poster: SVGSVGElement | null,
 ) {
   const [hero, mark] = await Promise.all([
@@ -120,13 +122,15 @@ export async function postcard(
   rect(0, head, w, h - head, paper)
   c.drawImage(mark, 54, 323, 364, 73)
   text(
-    mystery
-      ? 'MYSTERY STATION'
-      : scene
-        ? 'SCENIC RIDE'
-        : station
-          ? 'STATION POSTCARD'
-          : 'INDIA BY RAIL',
+    passport
+      ? 'RAIL PASSPORT'
+      : mystery
+        ? 'MYSTERY STATION'
+        : scene
+          ? 'SCENIC RIDE'
+          : station
+            ? 'STATION POSTCARD'
+            : 'INDIA BY RAIL',
     1024,
     370,
     510,
@@ -136,7 +140,25 @@ export async function postcard(
     'right',
   )
   rect(0, head, w, 8, orange)
-  if (mystery) {
+  if (passport) {
+    // The image receives only the figures in the preview. The QR always
+    // opens a blank entry point into the recipient's own passport.
+    text(passport.year + '   /   MY YEAR BY RAIL', 56, 514, 490, 33, 750, blue)
+    text(numberFormat(passport.km) + ' km', 50, 614, 960, 126, 820, ink, 'left', true)
+    line(56, 700, 1024, 700, '#d1dbe5', 2)
+    const fields = [
+      [numberFormat(passport.journeys), passport.journeys === 1 ? 'Journey' : 'Journeys'],
+      [numberFormat(passport.stations), 'Stations visited'],
+      [numberFormat(passport.longest) + ' km', 'Longest ride'],
+    ]
+    for (const [i, [value, caption]] of fields.entries()) {
+      const x = [56, 352, 710][i]
+      if (i) line(x - 45, 738, x - 45, 818, '#d1dbe5', 2)
+      text(value, x, 757, 295, 52, 810, ink, 'left', true)
+      text(caption, x, 810, 295, 30, 605, secondary)
+    }
+    if (passport.route) text(passport.route, 1024, 514, 500, 32, 730, blue, 'right')
+  } else if (mystery) {
     // Neither the original photo nor any station identifiers appear in a result.
     rect(56, 493, 968, 224, ink, 12)
     rect(63, 500, 954, 210, '#ffcd30', 7)
@@ -242,15 +264,17 @@ export async function postcard(
   dot(0, 861, 17, ink)
   dot(w, 861, 17, ink)
   const num = station ? (stationTrains.get(station)?.length ?? 0) : 0
-  const label = mystery
-    ? 'Scan to try this station'
-    : station
-      ? numberFormat(num) + (num === 1 ? ' service' : ' services') + '  ·  Station board'
-      : scene
-        ? 'Scan to ride in 3D'
-        : t
-          ? duration(t.stops.at(-1)![1] - t.stops[0][2]) + '  ·  Scheduled times in IST'
-          : 'Scan to explore the map'
+  const label = passport
+    ? 'Scan to start your Rail Passport'
+    : mystery
+      ? 'Scan to try this station'
+      : station
+        ? numberFormat(num) + (num === 1 ? ' service' : ' services') + '  ·  Station board'
+        : scene
+          ? 'Scan to ride in 3D'
+          : t
+            ? duration(t.stops.at(-1)![1] - t.stops[0][2]) + '  ·  Scheduled times in IST'
+            : 'Scan to explore the map'
   text(label, 56, 933, 754, 36, 665)
   text('trainradar.co.in', 56, 1006, 744, 46, 790, blue, 'left', true)
   const qr = qrcode(0, 'M')
