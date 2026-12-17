@@ -1,0 +1,85 @@
+.dialog.alarm {
+  margin: auto;
+  width: 402px;
+}
+.dialog.alarm::backdrop {
+  background: #04132775;
+  backdrop-filter: blur(4px);
+}
+.alarm-times strong {
+  display: block;
+  font: 800 34px/1.2 var(--heading);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.alarm-times small {
+  font: 600 13px/1 var(--heading);
+  letter-spacing: -0.01em;
+  color: var(--muted);
+}
+.alarm-times p,
+.alarm-limits p {
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+.alarm-limits {
+  display: grid;
+  gap: 6px;
+  padding: 10px 13px;
+  border-left: 3px solid var(--orange);
+  background: var(--subtle);
+  border-radius: 0 11px 11px 0;
+}
+.alarm-ringing {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.alarm-ringing h2 {
+  font-size: 25px;
+}
+.alarm-ringing > svg {
+  color: var(--orange);
+  animation: alarm-ring 0.5s ease-in-out infinite;
+}
+.alarm-ringing .primary {
+  min-height: 68px;
+  font-size: 19px;
+}
+@keyframes alarm-ring {
+  25% {
+    transform: rotate(-9deg);
+  }
+  75% {
+    transform: rotate(9deg);
+  }
+}
+.alarm-bar {
+  position: absolute;
+  z-index: 5;
+  top: calc(2 * var(--gap) + var(--tool));
+  right: var(--gap);
+}
+.ride .alarm-bar {
+  top: calc(4 * var(--gap) + 2 * var(--tool));
+}
+.alarm-bar button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 13px;
+  font-size: 12.5px;
+}
+.alarm-bar svg {
+  color: var(--blue);
+}
+.alarm-bar:not(.on) button {
+  color: #fff;
+  background: #bc382c;
+}
+.alarm-bar:not(.on) svg {
+  color: inherit;
+}

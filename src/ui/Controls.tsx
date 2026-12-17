@@ -23,6 +23,7 @@ import { MysteryMapTools, InspectClue } from './Mystery'
 import { PassportMapTools } from './Passport'
 import { JourneyForm } from './JourneyForm'
 import { RailTicket } from './RailTicket'
+import { AlarmPanel } from './Alarm'
 import { MapLayers, Filters, Counts, TimeControls } from './MapOptions'
 import { About, Shortcuts, SceneInfo } from './About'
 
@@ -210,6 +211,7 @@ export function Credit() {
 }
 
 const names: Record<Popup, string> = {
+  alarm: 'Wake-up alarm',
   invite: 'Share TrainRadar',
   chapters: 'Along the way',
   scenery: 'About this view',
@@ -261,7 +263,9 @@ export function Dialog() {
           </button>
         </header>
         <div className="dialog-body" key={menu}>
-          {menu === 'logTrip' ? (
+          {menu === 'alarm' ? (
+            <AlarmPanel />
+          ) : menu === 'logTrip' ? (
             <JourneyForm />
           ) : menu === 'railTicket' ? (
             <RailTicket />

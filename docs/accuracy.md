@@ -38,4 +38,6 @@ At **124,736 intermediate arrivals**, the median distance along the route from t
 
 For **2,000** reproducibly sampled intermediate arrivals, we placed a pin at the station at the reported time with a 5 km radius and no fresh reports. The correct dated run ranked first **1,194 times** and in the top three **1,724 times**. Rural trackside sightings, cancelled services and trains absent from the snapshot are outside this test. Some long journeys were still incomplete at the end of the archive window.
 
+The [wake-up alarm](wake-alarm.md) needs a time that is rarely too late, so it does not use the expected time on its own. We set **31,902** alarms on the same runs, each four hours ahead. The map’s expected arrival at the second halt came after the train had reached the passenger’s own stop **1,160 times**. The alarm’s own rule was too late **8 times**, with or without later reports. Six of those were on 65106, which ran more than two hours ahead of this timetable. With immediate reports the alarm rang a median of 12 minutes before the second halt and averaged 1.5 checks. This tests the chosen time. It cannot test whether a phone makes a sound.
+
 [Repeat the test offline](../scripts/README.md#check-the-installed-map-against-later-runs). For a separate seven-day timing test, use the [snapshot evaluation](../scripts/README.md#update-the-railway-snapshot).

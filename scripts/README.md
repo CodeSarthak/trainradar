@@ -60,7 +60,7 @@ Use the same Python environment and two or more later daily files from the [pjay
 .cache/tools/bin/python scripts/replay.py .cache/rail/history/2026-12-15.parquet .cache/rail/history/2026-12-16.parquet
 ```
 
-[replay.py](replay.py) exports reported clocks to a temporary file. [replay.mjs](replay.mjs) runs the map, Nearby and train report code offline. It skips origin dates through the installed snapshot date. Set `TRAINRADAR_DATA` to test a staged data folder. See the [accuracy guide](../docs/accuracy.md) for selection rules and how to interpret the results.
+[replay.py](replay.py) exports reported clocks to a temporary file. [replay.mjs](replay.mjs) runs the map, Nearby, train report and wake-up alarm code offline. It skips origin dates through the installed snapshot date. Set `TRAINRADAR_DATA` to test a staged data folder. See the [accuracy guide](../docs/accuracy.md) for selection rules and how to interpret the results.
 
 ## Rebuild station delay comparisons
 

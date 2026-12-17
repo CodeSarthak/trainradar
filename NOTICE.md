@@ -36,4 +36,6 @@ The [train report examples](docs/accuracy.md) include a cropped thumbnail of the
 
 The [Rail Passport examples](docs/rail-passport.md) show fictional journeys using the bundled rail data, the TrainRadar [India by rail illustration](docs/artwork.md) and the map sources credited here. The images contain no personal travel history.
 
+The [wake-up alarm examples](docs/wake-alarm.md) show a fictional trip on a real service.
+
 The README includes a cropped thumbnail of the [Bengaluru Rajdhani by Sid Sharma5911](https://commons.wikimedia.org/wiki/File:Bangalore_rajdhani_express.jpg) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and a cropped thumbnail of the [Chenab valley by Ojhayogesh](https://commons.wikimedia.org/wiki/File:Aerial_view_of_Chenab_Bridge_in_2017_2.jpg) ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). These terms continue to apply to the respective images. Map credits include © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [OpenFreeMap](https://openfreemap.org/) and [terrain providers](public/terrain-credits.txt). The [3D guide](docs/rides/sources.md) lists imagery and building sources.
