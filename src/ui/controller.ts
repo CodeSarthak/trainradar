@@ -51,7 +51,7 @@ export type Page =
       limit?: number
     }
   | { kind: 'train'; t: Train; day: number }
-  | { kind: 'between'; a?: string; b?: string }
+  | { kind: 'between'; a?: string; b?: string; wake?: boolean }
   | {
       kind: 'rank'
       traffic?: import('../core/explore').StationTraffic
