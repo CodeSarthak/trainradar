@@ -61,11 +61,11 @@ async function exercise(browser, engine, small) {
     await page.addInitScript((tiles) => {
       const fetch = window.fetch.bind(window)
       window.fetch = (q, ...args) => {
-        const host = new URL(q?.url ?? q, location.href).host
-        if (
-          host === 'lokox.devh.in' ||
-          (!tiles && ['s3.amazonaws.com', 'tiles.openfreemap.org'].includes(host))
-        )
+        const url = new URL(q?.url ?? q, location.href)
+        // Match the route handler below, including satellite fallbacks. Keep
+        // first-party fetches and local blob URLs on the browser's own path.
+        const external = url.protocol === 'https:' && url.origin !== location.origin
+        if (url.hostname === 'lokox.devh.in' || (!tiles && external))
           return Promise.resolve(new Response('Unavailable in offline tests', { status: 503 }))
         return fetch(q, ...args)
       }
