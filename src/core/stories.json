@@ -194,6 +194,13 @@
     },
     {
       "stations": [
+        "BRC"
+      ],
+      "source": "milestones",
+      "text": "Vadodara became the railway’s classroom in 1952. That year Indian Railways set up its Railway Staff College in the city."
+    },
+    {
+      "stations": [
         "UBL"
       ],
       "source": "hubballi",
