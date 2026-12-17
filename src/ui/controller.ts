@@ -245,10 +245,10 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   function updateMap(v: Partial<MapSettings>) {
     setSettings((prev) => ({ ...prev, ...v }))
   }
-  function viewRun(t: Train, ts = now) {
+  function viewRun(t: Train, originDay?: number) {
     const f = clock.live ? fixes : {}
-    const d = closestDay(t, ts, f)
-    return run(t, d, ts, f[runId(t, d)])
+    const d = originDay ?? closestDay(t, now, f)
+    return run(t, d, now, t.external ? undefined : f[runId(t, d)])
   }
   function openLog(num?: string, before?: RailTrip) {
     passport.setDraft({ num, before })
@@ -456,10 +456,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     map = false,
     focus: 'stops' | 'equipment' | 'stats' = 'stops',
   ) {
-    const r =
-      d === undefined
-        ? viewRun(t)
-        : run(t, d, now, clock.live && !t.external ? fixes[runId(t, d)] : undefined)
+    const r = viewRun(t, d)
     if (selected && selected.id === r.id && map) {
       closeDetails()
       return

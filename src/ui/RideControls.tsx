@@ -24,7 +24,7 @@ import {
   PanelsTopLeft,
   ChevronLeft,
 } from 'lucide-react'
-import { speedText } from '../core/motion'
+import { speedText, nextStopIndex } from '../core/motion'
 import { clock, fmt, dayLabel, today } from '../core/time'
 import { heading } from '../core/geometry'
 import { useApp } from './controller'
@@ -41,7 +41,8 @@ export function RideControls() {
   const at = r.train.stops[r.index][0]
   const finish = r.phase === 'arrived'
   const mode = a.adventure
-  const to = r.train.stops[r.index + 1][0]
+  const next = nextStopIndex(r)
+  const to = r.train.stops[next][0]
   const n = a.clock.rate
   const ride = a.journey
   const bounds = ride ?? rideBounds(r)
@@ -242,7 +243,7 @@ export function RideControls() {
                       ? 'Arrived'
                       : r.halt
                         ? 'Departs · ' + fmt(r.times[r.index * 2 + 1])
-                        : 'Next · ' + fmt(r.times[r.index * 2 + 2])}
+                        : 'Next · ' + fmt(r.times[next * 2])}
                 </span>
               </div>
               <button

@@ -27,17 +27,17 @@ function SpeedCard({ r }: { r: Run }) {
       if (!l.match || r.fix?.unresolvedStop === i || r.fix?.cancelled) continue
       const a = times[2 * i + 1],
         b = times[2 * i + 2]
-      let path = 'M' + xy(a, 0)
-      for (const fraction of [0.03, 0.09, 0.18, 0.28, 0.52, 0.74, 0.86, 0.95, 0.99]) {
+      let path = ''
+      for (const fraction of [0, 0.03, 0.09, 0.18, 0.28, 0.52, 0.74, 0.86, 0.95, 0.99, 1]) {
         const minute = a + fraction * (b - a)
-        const speed = traverse(r.train, i, minute, l.total, times, r.fix?.anchor)
+        const speed = traverse(r.train, i, minute, l.total, times, r.fix?.anchor, r.fix?.calls)
         if (!speed.credible) {
           path = ''
           break
         }
-        path += 'L' + xy(minute, speed.v)
+        path += (fraction === 0 ? 'M' : 'L') + xy(minute, speed.v)
       }
-      if (path) paths.push(path + 'L' + xy(b, 0))
+      if (path) paths.push(path)
     }
     return { begin, span, path: paths.join('') }
   }, [r.train, r.times, r.fix, trip])

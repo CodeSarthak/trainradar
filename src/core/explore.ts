@@ -95,11 +95,22 @@ function occurrences(
   for (let day = base - 1; day <= base + Math.ceil(late / 1440) + 1; day++) {
     const id = runId(t, day),
       fix = fixes[id]
-    if ((!enabled(t, day) && !fix) || fix?.cancelled || fix?.calls[index]?.skipped) continue
+    if ((!enabled(t, day) && !fix) || fix?.cancelled || (!pass && fix?.calls[index]?.skipped))
+      continue
     const date = start(day)
     const times = timesFor(t, fix)
+    // The entire segment must be outside this window to rule out a pass.
+    // Avoid solving for the crossing minute on unrelated dates.
+    if (
+      pass &&
+      (date + MIN * times[2 * index + 2] < now - early * MIN ||
+        date + MIN * times[2 * index + 1] > now + late * MIN)
+    )
+      continue
     const at =
-      date + MIN * (pass ? passingMinute(t, index, pass.at, times, fix?.anchor) : times[2 * index])
+      date +
+      MIN *
+        (pass ? passingMinute(t, index, pass.at, times, fix?.anchor, fix?.calls) : times[2 * index])
     const until = pass ? at : date + times[2 * index + 1] * MIN
     if (until < now - early * MIN || at > now + late * MIN) continue
     out.push({
@@ -159,22 +170,36 @@ export function busiestStations(day: number, traffic: StationTraffic = 'mainline
 }
 
 export function between(a: string, b: string, ts: number, fixes: Fixes) {
-  const out: (Visit & { arrive: number; last: number })[] = []
+  type Connection = Visit & { arrive: number; last: number }
+  const out: Connection[] = []
   for (const t of stationTrains.get(a) || []) {
-    const first = t.stops.findIndex(([c]) => c === a)
-    const last = t.stops.findIndex(([c], i) => i > first && c === b)
-    if (last <= first) continue
-    const v = occurrences(t, first, ts, 0, 7 * 1440, fixes).find((v) => v.until >= ts)
-    if (!v || fixes[v.id]?.calls[last]?.skipped) continue
-    out.push({ ...v, arrive: start(v.day) + timesFor(t, fixes[v.id])[last * 2] * MIN, last })
+    let best: Connection | undefined
+    const end = t.stops.findLastIndex(([c]) => c === b)
+    for (let first = 0; first < end; first++) {
+      if (t.stops[first][0] !== a) continue
+      for (const v of occurrences(t, first, ts, 0, 7 * 1440, fixes)) {
+        if (best && v.until >= best.until) continue
+        const fix = fixes[v.id]
+        const last = t.stops.findIndex(([c], i) => i > first && c === b && !fix?.calls[i]?.skipped)
+        if (last <= first) continue
+        best = { ...v, arrive: start(v.day) + timesFor(t, fix)[last * 2] * MIN, last }
+      }
+    }
+    if (best) out.push(best)
   }
   return out.sort((a, b) => a.until - b.until)
 }
 export function nearestStations(p: Point, limit = 5) {
-  return stationList
-    .map(({ code }) => ({ code, distance: km(p, point(code)) }))
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, limit)
+  const nearest: { code: string; distance: number }[] = []
+  if (limit <= 0) return nearest
+  for (const { code } of stationList) {
+    const distance = km(p, point(code))
+    if (nearest.length === limit && nearest[limit - 1].distance <= distance) continue
+    nearest.push({ code, distance })
+    nearest.sort((a, b) => a.distance - b.distance)
+    if (nearest.length > limit) nearest.pop()
+  }
+  return nearest
 }
 let index: Record<string, number[]> | undefined
 let indexed: Train[] | undefined
@@ -218,6 +243,7 @@ export function nearbyTracks(p: Point, radius: number) {
     const [a, b] = key.split('-')
     if (!stations[a] || !stations[b]) continue
     const line = leg(a, b)
+    if (!line.match) continue
     const { at, distance } = nearestOn(line, p)
     if (distance > radius) continue
     out.push({ key, at, distance, place: along(line, at), length: line.total })
@@ -313,16 +339,14 @@ export function highlights(runs: Run[]) {
     nums = new Set<string>()
   const ranked = runs
     .filter((r) => r.train.group !== 5)
-    .sort((a, b) => {
-      const rank = (r: Run) => {
-        const i = pickOfTheDay.indexOf(r.train.num)
-        return (
-          (i >= 0 ? i : 100 + ((Number.parseInt(r.train.num) * 73) % 997)) + (r.halt ? 1000 : 0)
-        )
-      }
-      return rank(a) - rank(b)
+    .map((r) => {
+      const i = pickOfTheDay.indexOf(r.train.num)
+      const rank =
+        (i >= 0 ? i : 100 + ((Number.parseInt(r.train.num) * 73) % 997)) + (r.halt ? 1000 : 0)
+      return { r, rank }
     })
-  for (const r of ranked) {
+    .sort((a, b) => a.rank - b.rank)
+  for (const { r } of ranked) {
     if (categories.has(r.train.cat)) continue
     chosen.push(r)
     categories.add(r.train.cat)

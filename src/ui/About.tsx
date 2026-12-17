@@ -78,16 +78,17 @@ export function About() {
         section to a track.
       </p>
       <p>
-        Selecting an active train checks for a recent report where available through{' '}
-        <Link to="https://loko.devh.in/docs">Loko</Link>. A tick marks a reported time. Upcoming
-        times can change. Confirm travel plans on{' '}
-        <Link to="https://enquiry.indianrail.gov.in/mntes/">NTES</Link>.
+        Selecting an eligible running train checks Where Is My Train via{' '}
+        <Link to="https://loko.devh.in/docs">Loko</Link>. Use refresh for another check. A tick
+        marks a reported time. Positions between reports and train speeds are estimates. Nearby
+        ranks possible matches. Unreported delays and cancellations can change the result. Confirm
+        travel plans on <Link to="https://enquiry.indianrail.gov.in/mntes/">NTES</Link>.
       </p>
       <p>
         Timetable built from runs between {dayLabel(today(Date.parse(since)))} and{' '}
         {dayLabel(today(Date.parse(asof)))} {asof.slice(0, 4)}, plus regional timetables. Newly
-        introduced trains, diversions and one-off changes can be missing. Search a train number to
-        check its latest schedule.
+        introduced trains, diversions and one-off changes can be missing. We refresh this snapshot
+        manually. If a train is missing, try looking up its number.
       </p>
       <p>
         Zoom in or filter by Suburban to see local trains. Some parcel services are included.

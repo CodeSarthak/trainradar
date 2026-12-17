@@ -6,15 +6,42 @@ No downloads, reports or diagnostics from the held-out week enter the fit.
 """
 
 import argparse
-from pathlib import Path
+import csv
 import json
+from pathlib import Path
 
-from timetable import source, generate
-from run_times import generate as intervals
-from pack import forecast, length, motion_class
+
+def score_calls(db, cutoff):
+    """Compare the fitted clocks to reported events for later, enabled runs.
+
+    An archive date is not a service date. A multi-day journey can be in a
+    later file even though it left before the end of the training period.
+    Keep forecasts on the original timetable if the test timetable changes.
+    """
+    db.execute(
+        """
+        create temp table scores as
+        with report as (
+            select num, cat, d, code, a, arr, lag(code) over w prev, lag(b) over w depart,
+                lag(dep) over w prev_delay from raw where status='completed' and d > ?::date
+                window w as (partition by num,d order by seq)
+        )
+        select cat, a+arr-arrival as actual_delay, aa as forecast_delay,
+            a+arr-depart-prev_delay as observed, arrival-departure as booked,
+            arrival+aa-departure-dd as predicted, km
+        from report join fit using(num,code,prev)
+        where arr is not null and abs(a-arrival)<=10 and abs(depart-departure)<=10
+          and (mask & (1 << dayofweek(d)::int)) != 0
+        """,
+        [cutoff],
+    )
 
 
 def compare(folder, reuse=False):
+    from timetable import source, generate
+    from run_times import generate as intervals
+    from pack import forecast, length, motion_class
+
     days = [str(p) for p in sorted(Path('history').glob('*.parquet'))[-35:]]
     if len(days) < 28:
         raise ValueError('Need at least three training weeks and one test week')
@@ -32,11 +59,9 @@ def compare(folder, reuse=False):
     distances = json.loads((folder / 'distances.json').read_text())
     places = json.loads((folder / 'matched.json').read_text())
     # Import small rows through CSV rather than one SQL statement per call.
-    import csv
-
     with (work / 'forecasts.csv').open('w', newline='') as f:
         writer = csv.writer(f)
-        for n, title, cat, _, stops, stats in timetable['trains']:
+        for n, title, cat, mask, stops, stats in timetable['trains']:
             if not all(c in places for c, _, _ in stops):
                 continue
             pairs = [(s[0], e[0]) for s, e in zip(stops, stops[1:])]
@@ -60,26 +85,18 @@ def compare(folder, reuse=False):
                         shifts[j] / 10,
                         shifts[j - 1] / 10,
                         legs[i - 1],
+                        mask,
                     ]
                 )
     db = source(testing)
     db.execute(
         """create temp table fit as select * from read_csv(
             ?,header=false, columns={'num':'VARCHAR','prev':'VARCHAR','code':'VARCHAR',
-            'arrival':'INTEGER','departure':'INTEGER','aa':'DOUBLE','dd':'DOUBLE','km':'DOUBLE'})""",
+            'arrival':'INTEGER','departure':'INTEGER','aa':'DOUBLE','dd':'DOUBLE','km':'DOUBLE',
+            'mask':'INTEGER'})""",
         [str(work / 'forecasts.csv')],
     )
-    db.execute("""create temp table scores as
-        with report as (
-            select num, cat, d, code, a, arr, lag(code) over w prev, lag(b) over w depart,
-                lag(dep) over w prev_delay from raw where status='completed'
-                window w as (partition by num,d order by seq)
-        )
-        select cat, arr as actual_delay, aa as forecast_delay,
-            a+arr-depart-prev_delay as observed, a-depart as booked, a+aa-depart-dd as predicted, km
-        from report join fit using(num,code,prev)
-        where arr is not null and abs(a-arrival)<=10 and abs(depart-departure)<=10
-    """)
+    score_calls(db, timetable['asof'])
     for what, actual, predicted, baseline, constraint in [
         ('Arrival', 'actual_delay', 'forecast_delay', '0', 'true'),
         (

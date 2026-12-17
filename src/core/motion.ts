@@ -50,8 +50,7 @@ export type Run = {
   times: Float64Array
   fix?: Fix
 }
-export const speedText = (r: Run) =>
-  !r.speedKnown ? '—' : r.halt ? '0' : '≈' + Math.round(r.speed)
+export const speedText = (r: Run) => (!r.speedKnown ? '—' : '≈' + Math.round(r.speed))
 export const enabled = (t: Train, day: number) => !!(t.days & (1 << weekday(day)))
 export const runId = (t: Train, day: number) => t.num + '@' + day
 // Projection parameters are deliberately conservative. A timetable and a
@@ -91,6 +90,13 @@ export function projectedMinimum(
   return minimumMinutes(t, length, depart, arrive, cap)
 }
 export const inProgress = (r: Run) => r.phase === 'running' || r.phase === 'stopped'
+export function nextStopIndex(r: Run) {
+  let i = r.phase === 'waiting' ? 0 : r.index + 1
+  while (i < r.train.stops.length - 1 && r.fix?.calls[i]?.skipped) i++
+  return i
+}
+export const canReport = (t: Train) =>
+  /^\d{5}$/.test(t.num) && t.group !== 7 && !t.regional && !t.external
 export const fresh = (fix: Fix | undefined, ts: number) =>
   !!fix && ts >= fix.stamp - 2 * MIN && ts - fix.stamp <= 30 * MIN
 export const timesFor = (t: Train, f?: Fix) => f?.times ?? t.times
@@ -139,13 +145,14 @@ export function traverse(
   kms: number,
   times: Float64Array,
   anchor?: Anchor,
+  calls?: Call[],
 ) {
   let from = times[i * 2 + 1],
     to = times[i * 2 + 2],
     a = 0,
     b = kms
-  let departing = true,
-    arriving = true
+  let departing = !calls?.[i]?.skipped,
+    arriving = !calls?.[i + 1]?.skipped
   if (
     anchor?.index === i &&
     anchor.minute > from &&
@@ -184,6 +191,7 @@ export function passingMinute(
   distance: number,
   times: Float64Array,
   anchor?: Anchor,
+  calls?: Call[],
 ) {
   let a = times[index * 2 + 1],
     b = times[index * 2 + 2]
@@ -192,7 +200,7 @@ export function passingMinute(
   if (distance >= len) return b
   for (let k = 0; k < 17; k++) {
     const m = (a + b) / 2
-    if (traverse(t, index, m, len, times, anchor).d < distance) a = m
+    if (traverse(t, index, m, len, times, anchor, calls).d < distance) a = m
     else b = m
   }
   return (a + b) / 2
@@ -221,7 +229,7 @@ export function run(t: Train, day: number, ts: number, fix?: Fix): Run {
           : 'running'
   const { d, v, credible } =
     phase === 'running'
-      ? traverse(t, i, mins, l.total, times, fix?.anchor)
+      ? traverse(t, i, mins, l.total, times, fix?.anchor, fix?.calls)
       : { d: phase === 'arrived' ? l.total : 0, v: 0, credible: true }
   const speedKnown =
     phase !== 'cancelled' &&
@@ -251,15 +259,15 @@ export function run(t: Train, day: number, ts: number, fix?: Fix): Run {
 export function onMap(
   t: Train,
   ts: number,
-  fixes: Fixes,
+  fixes: Fixes | undefined,
   callback: (t: Train, day: number, fix: Fix | undefined) => void,
 ) {
   const d = today(ts)
   let m = sinceStart(d, ts)
   const last = t.times.length - 2
   for (let day = d; day >= d - 6; day--, m += 1440) {
-    const f = fixes[runId(t, day)]
-    if (!f && m >= t.times[last] + 1440) break
+    if (!fixes && m >= t.times[last]) break
+    const f = fixes?.[runId(t, day)]
     if (!enabled(t, day) && !f) continue
     const times = timesFor(t, f)
     if (m >= times[1] && m < times[last] && !f?.cancelled) callback(t, day, f)
@@ -268,7 +276,10 @@ export function onMap(
 export function active(ts: number, fixes: Fixes) {
   const list: Run[] = []
   const add = (t: Train, d: number, f?: Fix) => list.push(run(t, d, ts, f))
-  for (const t of trains) onMap(t, ts, fixes, add)
+  // Typically only one or two trains have a report. Skip allocating a run
+  // key for every other train and day on each tick of the national map.
+  const checked = new Set(Object.values(fixes).map((f) => f.number))
+  for (const t of trains) onMap(t, ts, checked.has(t.num) ? fixes : undefined, add)
   return list
 }
 export function closestDay(t: Train, ts: number, fixes: Fixes = {}) {

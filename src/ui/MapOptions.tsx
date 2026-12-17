@@ -226,8 +226,8 @@ export function Counts() {
     <>
       <p className="big-number">{numberFormat(a.all.length)}</p>
       <p className="lead">
-        Trains between departure and arrival at {clock(a.now)} IST on {dayLabel(a.day)}, including
-        halts.
+        Estimated runs at {clock(a.now)} IST on {dayLabel(a.day)}, including halts. Two departures
+        of the same train can overlap. Unreported cancellations can still appear.
       </p>
       {(a.scope || a.filtered) && (
         <p className="note">

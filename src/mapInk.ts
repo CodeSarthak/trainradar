@@ -7,7 +7,7 @@ import {
   type Point,
   type StationRole,
 } from './core/catalog'
-import { run, speedText, type Run } from './core/motion'
+import { run, speedText, nextStopIndex, type Run } from './core/motion'
 import { drawDelays } from './delayInk'
 import { drawMystery } from './mysteryInk'
 import type { MysteryMarks } from './core/mystery'
@@ -349,6 +349,7 @@ export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) 
   if (sel && !three) {
     const stops = sel.train.stops
     stops.forEach(([code], i) => {
+      if (sel.fix?.calls[i]?.skipped) return
       const p = point(code)
       if (!visible(p)) return
       const { x, y } = project(p)
@@ -438,7 +439,7 @@ export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) 
       const s = sel.train.stops
       station(s[0][0], 3, false, true)
       station(s.at(-1)![0], 3, false, true)
-      if (z > 6.3) station(s[sel.index + 1][0], 2, false, true)
+      if (z > 6.3) station(s[nextStopIndex(sel)][0], 2, false, true)
     }
     stationPass(true)
     // The station symbol, city name and train icons share collision boxes
@@ -539,7 +540,10 @@ export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) 
       symbol(r, x, y, size)
     }
   if (!three) {
-    if (sel && z >= 9) for (const [code] of sel.train.stops) station(code, 1, false, true)
+    if (sel && z >= 9)
+      for (const [i, [code]] of sel.train.stops.entries()) {
+        if (!sel.fix?.calls[i]?.skipped) station(code, 1, false, true)
+      }
     stationPass(false)
     for (const draw of minor) draw()
   }

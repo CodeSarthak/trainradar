@@ -6,7 +6,7 @@ import { preview } from 'vite'
 import { chromium, webkit } from 'playwright'
 import { read } from './data.mjs'
 import { passportChecks } from './passport.mjs'
-import { installNetwork, stationTrains } from '../src/core/catalog.ts'
+import { installNetwork, stationTrains, numbered } from '../src/core/catalog.ts'
 import { enabled } from '../src/core/motion.ts'
 import { MIN, start, today } from '../src/core/time.ts'
 
@@ -32,6 +32,18 @@ function syntheticBoard(code) {
         from_stop: { stn_code: code },
         live_data: {
           arrived: true,
+          actArr:
+            new Date(at).toLocaleString('en-GB', {
+              timeZone: 'Asia/Kolkata',
+              hour: '2-digit',
+              minute: '2-digit',
+            }) +
+            ', ' +
+            new Date(at).toLocaleDateString('en-GB', {
+              timeZone: 'Asia/Kolkata',
+              day: 'numeric',
+              month: 'short',
+            }),
           delay_in_arrival: '00:00',
           scheduled_arrival: new Date(at).toISOString(),
           startDate: date,
@@ -93,6 +105,9 @@ async function features(browser, engine, width) {
     window.reportChecks = 0
     window.fetch = (query, ...options) => {
       const url = new URL(query?.url ?? query, location.href)
+      if (url.pathname.endsWith('/train/live/status') && window.syntheticTrain) {
+        return Promise.resolve(Response.json(window.syntheticTrain))
+      }
       if (url.pathname.endsWith('/station/live')) {
         window.reportChecks++
         if (window.syntheticReport)
@@ -138,7 +153,7 @@ async function features(browser, engine, width) {
     const overflow = await page.evaluate(() =>
       [
         ...document.querySelectorAll(
-          '.sheet,.sheet-page,.delay-filters,.delay-map-top,.rail-story,.mystery-actions,.mystery-options,.daily-photo,.result-links,.mystery-pick,.mystery-game,.passport-form,.passport-tools,.passport-actions,.passport-row,.dialog-body',
+          '.sheet,.sheet-page,.dashboard-stats,.stop-button,.report,.delay-filters,.delay-map-top,.rail-story,.mystery-actions,.mystery-options,.daily-photo,.result-links,.mystery-pick,.mystery-game,.passport-form,.passport-tools,.passport-actions,.passport-row,.dialog-body',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 2)
@@ -215,6 +230,63 @@ async function features(browser, engine, width) {
       'ticket',
     )
     await snap('export')
+  }
+  async function reportChecks() {
+    const t = numbered.get('66586')
+    const date = '2026-12-15'
+    const origin = start(today(Date.parse(date)))
+    const halt = origin + ((t.times[2] + t.times[3]) * MIN) / 2
+    await page.clock.setFixedTime(new Date(halt))
+    await open('?train=' + t.num)
+    await visible('.report:has-text("No fresh report")')
+    if (phone) await click('[aria-label="Expand panel"]')
+    assert.equal(await loc('.next-stop small').innerText(), 'Expected at')
+    assert.match(await loc('.stop-row.next').innerText(), /Expected/)
+    await snap('estimated-stop')
+    if (shots && !phone)
+      await loc('.panel').screenshot({ path: resolve(shots, tag + '-estimate-panel.png') })
+
+    const stamp = halt - 8 * MIN
+    const update = {
+      train_number: t.num,
+      start_date: date,
+      lastUpdateIsoDate: new Date(stamp).toISOString(),
+      curStn: t.stops[0][0],
+      days_schedule: t.stops.map(([station_code, , d], i) => ({
+        station_code,
+        sch_departure_tm: (origin + d * MIN) / 1000,
+        ...(i === 0 ? { actual_departure_tm: stamp / 1000 } : {}),
+        ...(i === 1 ? { cancelled: true, platform: '7' } : {}),
+      })),
+    }
+    await page.evaluate((data) => {
+      window.syntheticTrain = data
+    }, update)
+    await page.clock.setFixedTime(new Date(halt + MIN))
+    await click('[aria-label="Refresh running status"]')
+    await visible('.report:has-text("Reported")')
+    const skipped = loc('.stop-row:has-text("Skipped")')
+    assert.match(await skipped.innerText(), /AEK/)
+    assert.doesNotMatch(await skipped.innerText(), /PF|✓|Next/)
+    assert.match(await loc('.stop-row.next').innerText(), /HLE/)
+    assert.equal(await loc('.next-stop small').innerText(), 'Next stop')
+    assert.equal(await loc('.report time').innerText(), '17:55 IST')
+    if (shots) await loc('text=Train report updated').waitFor({ state: 'hidden' })
+    await snap('skipped-stop')
+    if (shots && phone)
+      await loc('.panel').screenshot({ path: resolve(shots, tag + '-skipped-panel.png') })
+    await click('.stop-row:has-text("Skipped") button')
+    assert.doesNotMatch(await loc('.stop-more').innerText(), /reported|expected/i)
+    await page.evaluate(
+      (data) => {
+        window.syntheticTrain = data
+      },
+      { ...update, lastUpdateIsoDate: new Date(stamp - MIN).toISOString(), status: 'CANCELLED' },
+    )
+    await page.clock.setFixedTime(new Date(halt + 3 * MIN))
+    await click('[aria-label="Refresh running status"]')
+    await visible('text=The available report is older. Keeping the previous update.')
+    assert.match(await loc('.stop-row.next').innerText(), /HLE/)
   }
   try {
     await passportChecks({ page, open, click, loc, visible, snap, checkTicket, phone })
@@ -393,6 +465,8 @@ async function features(browser, engine, width) {
       )
       await snap('sparse')
     }
+    await reportChecks()
+    console.log(tag, 'estimated stops, skipped calls and out-of-order refresh OK')
     assert.deepEqual(errors, [])
     console.log(
       tag,

@@ -878,7 +878,7 @@ export function MapStage(props: MapProps) {
                   : !tip.train.speedKnown
                     ? 'Speed unavailable'
                     : tip.train.halt
-                      ? 'At ' + name(tip.train.train.stops[tip.train.index][0])
+                      ? 'Expected at ' + name(tip.train.train.stops[tip.train.index][0])
                       : speedText(tip.train) + ' km/h'}
               </span>
             </>

@@ -194,6 +194,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.report-source {
+  display: flex;
+  min-width: 0;
+  gap: 3px;
+}
+.report-source time {
+  flex: none;
+}
 .report button {
   display: grid;
   place-items: center;
