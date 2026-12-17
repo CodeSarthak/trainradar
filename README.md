@@ -23,7 +23,7 @@ Created by **[Sarthak Aggarwal](https://x.com/_sarthak4)**. TrainRadar is an ind
 
 ## Try it
 
-- **Spot a passing train.** Open Nearby, use your location or long-press a point on the map. Check the closest match, recent passes and upcoming trains.
+- **Spot a passing train.** Open Nearby, use your location or long-press a point on the map. Compare likely matches, recent passes and upcoming trains.
 - **Ask the map.** Press `/` and try “Fastest train in Goa right now” or “Where is train 12301?” Try the [Rajdhani filter](https://trainradar.co.in/?type=rajdhani).
 - **Explore a service.** Tap a train for its route, coaches and past performance. Tap it again to clear the selection. Pick a station for its board and use **Check reports** for updates.
 - **Read a railway story.** Open the [Kerala Express](https://trainradar.co.in/?train=12625) and see where it spends its two midnights. Try the [Churchgate board](https://trainradar.co.in/?station=CCG) to find out where Mumbai locals once ended their journeys.
@@ -63,16 +63,18 @@ For a first pull request, try a [story](src/core/stories.json), [station name co
 | `npm run preview` | Serve the built site locally |
 | `npm run test:browser` | Phone and desktop flows, including search, boards, sharing and 3D rides |
 | `npm run test:interactions` | Map selection, touch interactions and recovery when a 3D download fails |
-| `npm run test:features` | Rail Passport, railway stories, delay comparisons, daily puzzles, PNG downloads and QR codes |
+| `npm run test:features` | Train reports, skipped stops, Rail Passport, railway stories, delay comparisons, daily puzzles and exports |
 | `npm run check:public` | Files Git would include, local paths, sensitive settings and documentation links |
 
 Build before running browser tests. They use installed Chrome by default. See the [contributor guide](CONTRIBUTING.md) for browser options, Python tests and ways to help.
 
 ## How accurate is the map?
 
-The [14 December 2026 snapshot](public/data/snapshot.json) covers **12,411 services and 8,414 stations**. A service can run on several days. The number on the map reflects the selected time and filters.
+The [14 December 2026 snapshot](public/data/snapshot.json) covers **12,411 services and 8,414 stations**. A service can run on several days. The map counts runs at the selected time with the current filters. Two departures on different dates can share a train number and be moving at the same time.
 
-TrainRadar estimates movement between stations from timetables, railway geometry and historical running times. Selecting a train can bring in a recent report. Dotted segments mean the track match is uncertain. The snapshot is [refreshed manually](scripts/README.md). New services, diversions and cancellations can be missing. Check [NTES](https://enquiry.indianrail.gov.in/mntes/) before travelling.
+TrainRadar estimates movement between stations from timetables, railway geometry and historical running times. Selecting an eligible running train checks for a recent report. A check mark identifies a reported time. Positions between reports and the speeds on the map are estimates. Dotted segments mean the track match is uncertain. The snapshot is [refreshed manually](scripts/README.md). New services, diversions and cancellations can be missing. Check [NTES](https://enquiry.indianrail.gov.in/mntes/) before travelling.
+
+See [how we check estimates](docs/accuracy.md) for measured timing errors, Nearby results and instructions to repeat the tests offline.
 
 The [3D view](docs/rides/README.md) combines real route geometry, terrain and selected satellite imagery with illustrated structures and rolling stock. A scenic ride is a replay. **Find train now** switches back to the service on the map.
 

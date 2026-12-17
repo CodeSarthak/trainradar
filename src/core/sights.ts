@@ -1,6 +1,6 @@
 import { name, stationList, point, stations, type Point, type Train } from './catalog.ts'
 import { km, route, leg, nearestOn, indexAt, trackFlags, type Route } from './geometry.ts'
-import { type Run, distanceCovered, passingMinute } from './motion.ts'
+import { type Run, distanceCovered, passingMinute, nextStopIndex } from './motion.ts'
 import { alongside, type Viewpoint } from './alongside.ts'
 import { adventures } from './rides.ts'
 import { viewingLead } from './places.ts'
@@ -89,7 +89,7 @@ export function nearestName([lon, lat]: Point, radius = 12) {
   return code
 }
 function nextLabel(r: Run) {
-  const next = r.index + 1,
+  const next = nextStopIndex(r),
     mins = r.times[next * 2] - r.mins
   const station = shortName(r.train.stops[next][0])
   return (
@@ -100,8 +100,13 @@ function nextLabel(r: Run) {
 // map position. A short culvert is not promoted as a landmark.
 export function moment(r: Run) {
   const from = shortName(r.train.stops[r.index][0])
-  if (r.halt) return 'At ' + from
+  if (r.phase === 'arrived')
+    return (
+      (r.fix?.calls.at(-1)?.arrived ? 'Arrived at ' : 'Expected at ') +
+      shortName(r.train.stops.at(-1)![0])
+    )
   if (r.fix?.unresolvedStop === r.index) return 'Last seen at ' + from
+  if (r.halt) return 'Expected at ' + from
   if (!r.match) return nextLabel(r)
   const line = leg(r.train.stops[r.index][0], r.train.stops[r.index + 1][0])
   const i = indexAt(line.ds, r.km)
@@ -111,9 +116,9 @@ export function moment(r: Run) {
     if (span) return 'Crossing ' + titles[span.slug]
   }
   if (flags & 2 && line.ds[i + 1] - line.ds[i] > 0.08)
-    return 'In a tunnel · towards ' + shortName(r.train.stops[r.index + 1][0])
+    return 'In a tunnel · towards ' + shortName(r.train.stops[nextStopIndex(r)][0])
   const mins = r.mins - r.times[r.index * 2 + 1]
-  if (mins <= 4) return 'Leaving ' + from
+  if (mins <= 4) return (r.fix?.calls[r.index]?.skipped ? 'Passing ' : 'Leaving ') + from
   if (r.times[r.index * 2 + 2] - r.mins > 10) {
     const spot = nearestName(r.position)
     if (spot) {
@@ -197,7 +202,7 @@ export function timeAt(r: Run, distance: number) {
   const i = indexAt(trip.starts, distance)
   return (
     start(r.day) +
-    MIN * passingMinute(r.train, i, distance - trip.starts[i], r.times, r.fix?.anchor)
+    MIN * passingMinute(r.train, i, distance - trip.starts[i], r.times, r.fix?.anchor, r.fix?.calls)
   )
 }
 

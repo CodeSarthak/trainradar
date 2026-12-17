@@ -58,15 +58,10 @@ function Explore() {
     return [...a.runs].sort((x, y) => x.train.num.localeCompare(y.train.num) || x.day - y.day)
   }, [a.runs, a.filtered])
   function surprise() {
-    const rides = a.runs.filter((r) => !r.halt && r.match && r.speedKnown)
-    if (!rides.length && !a.tracks) {
-      const samples = a.runs.filter((r) => !r.halt)
-      if (samples.length) {
-        a.select(samples[Math.floor(Math.random() * samples.length)].train)
-        return
-      }
-    }
-    if (rides.length) a.select(rides[Math.floor(Math.random() * rides.length)].train)
+    let rides = a.runs.filter((r) => !r.halt && r.match && r.speedKnown)
+    if (!rides.length && !a.tracks) rides = a.runs.filter((r) => !r.halt)
+    const ride = rides[Math.floor(Math.random() * rides.length)]
+    if (ride) a.select(ride.train, ride.day)
     else a.clearFilters()
   }
   return (

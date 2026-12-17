@@ -1,5 +1,5 @@
 import { numbered, name, point, type Train } from './catalog.ts'
-import { type BoardReport } from './reports.ts'
+import { type BoardReport, freshBoard } from './boardReports.ts'
 import { type Fixes, fresh } from './motion.ts'
 import { board, passages } from './explore.ts'
 import { start, MIN } from './time.ts'
@@ -44,6 +44,7 @@ export function stationEvents(
   const lines: EventLine[] = []
   const known = new Map<string, BoardReport[]>()
   for (const row of reports) {
+    if (row.checked !== undefined && !freshBoard(row.checked, ts)) continue
     const values = known.get(row.num) || []
     values.push(row)
     known.set(row.num, values)
@@ -72,33 +73,36 @@ export function stationEvents(
         (r) =>
           r.checked &&
           r.day === day &&
-          ((r.arr !== undefined && Math.abs(r.arr - arrive) < 90 * MIN) ||
-            (r.dep !== undefined && Math.abs(r.dep - depart) < 90 * MIN)),
+          ((r.arr !== undefined && Math.abs(r.arr - arrive) < 2 * MIN) ||
+            (r.dep !== undefined && Math.abs(r.dep - depart) < 2 * MIN)),
       ) || rows?.find((r) => !r.checked && (r.day === day || r.day === undefined))
     const fix = fixes[v.id]
     const call = fresh(fix, ts) ? fix.calls[index] : undefined
-    const arrival = match?.eta ?? v.at
+    const observed = (minute: number | undefined, confirmed?: boolean) =>
+      confirmed && minute !== undefined ? start(day) + minute * MIN : undefined
+    const arrived = observed(call?.arrival, call?.arrived)
+    const arrival = arrived ?? match?.eta ?? v.at
     const dep =
       filter === 'depart' ||
       kind === 'origin' ||
       (kind === 'stop' && filter === 'all' && (match?.arrived || arrival < ts))
     const scheduled = dep ? (match?.dep ?? depart) : (match?.arr ?? arrive)
     const posted = dep ? match?.etd : match?.eta
-    const actual = dep ? call?.departed : call?.arrived
-    const at = actual
-      ? dep
-        ? v.until
-        : v.at
-      : (posted ??
-        (match?.delay !== undefined ? scheduled + match.delay * MIN : dep ? v.until : v.at))
+    const checked = dep ? observed(call?.departure, call?.departed) : arrived
+    const confirmed = dep ? match?.departed : match?.arrived
+    // Compare observations for this event only. A forecast must never
+    // overwrite a reported time or inherit its check mark.
+    const newer = (match?.checked ?? 0) > (fix?.stamp ?? 0)
+    const preferBoard = confirmed && posted !== undefined && (checked === undefined || newer)
+    const at = preferBoard ? posted : (checked ?? posted ?? (dep ? v.until : v.at))
     if (!now(at)) continue
+    const actual = checked !== undefined || !!preferBoard
     const delay =
-      actual || posted !== undefined || match?.delay !== undefined || call
+      actual || posted !== undefined || (dep ? call?.departure : call?.arrival) !== undefined
         ? Math.round((at - scheduled) / MIN)
         : undefined
-    const platform = match?.checked
-      ? match.platform || call?.platform
-      : call?.platform || match?.listed
+    const reported =
+      match?.reportedPlatform && (!call?.platform || newer) ? match.platform : call?.platform
     lines.push({
       id: v.id + '-' + index,
       num: t.num,
@@ -110,16 +114,16 @@ export function stationEvents(
       at,
       scheduled,
       delay,
-      platform,
-      listed: !match?.checked && !call?.platform,
-      actual: actual || (dep ? match?.departed : match?.arrived),
+      platform: reported ?? match?.listed,
+      listed: !reported,
+      actual: actual && !match?.cancelled,
       cancelled: match?.cancelled,
     })
   }
   // An explicitly checked board may include a new service not in the local
   // snapshot. Only surface a station-matched dated call, never an invented route.
   for (const r of reports) {
-    if (numbered.has(r.num) || !r.checked || r.day === undefined) continue
+    if (numbered.has(r.num) || !freshBoard(r.checked, ts) || r.day === undefined) continue
     if (
       (filter === 'depart' && r.dep === undefined) ||
       (filter === 'arrive' && r.arr === undefined)
@@ -145,6 +149,7 @@ export function stationEvents(
       scheduled,
       delay: posted !== undefined ? Math.round((at - scheduled) / MIN) : undefined,
       platform: r.platform,
+      listed: !r.reportedPlatform,
       actual: dep ? r.departed : r.arrived,
       cancelled: r.cancelled,
     })

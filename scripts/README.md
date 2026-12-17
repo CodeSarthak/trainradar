@@ -27,7 +27,7 @@ python3 -m venv .cache/tools
 
 Replace the example date with the last complete archive date, or omit `--through` to end at the latest available day. The builder needs 35 consecutive daily archives. The first run also downloads the Geofabrik India extract and the files listed in [sources.json](sources.json). Allow extra time and disk space for the national rail extraction.
 
-A normal run stages a candidate in `.cache/rail`, records input checksums in `inputs.json`, logs the build, runs the JavaScript tests against the staged data, and prints a comparison with the installed snapshot. With `--evaluate`, it also holds out seven days to measure timing errors. Review service counts, missing calls, track matches and the evaluation before installing.
+A normal run stages a candidate in `.cache/rail`, records input checksums in `inputs.json`, logs the build, runs the JavaScript tests against the staged data, and prints a comparison with the installed snapshot. With `--evaluate`, it fits on the first 28 days and measures timing errors on the last seven files. A train must start after the training cutoff and run on an enabled weekday. Comparisons use the original scheduled times, even when a later file revises them. Review service counts, missing calls, track matches and the evaluation before installing.
 
 ```sh
 .cache/tools/bin/python scripts/refresh.py --offline --through 2026-12-14 --install
@@ -51,6 +51,16 @@ Use the same date and cache for both commands. `--install` updates local `public
 A new snapshot changes the baseline schedule and historical timing model. The train and station report lookups are separate, on-demand requests. [Data notes and licences](../public/data/README.txt) describe coverage.
 
 When changing the route builder, compare station approaches as well as the match count. A matched railway can still lead a train into a siding. The Python tests cover long through lines, switch direction and platform offsets. The app tests check both Katra departures and several suburban yards. The [3D guide](../docs/rides/README.md) shows how to check an approach in the viewer.
+
+## Check the installed map against later runs
+
+Use the same Python environment and two or more later daily files from the [pjay-in archive](https://huggingface.co/datasets/pjay-in/indian-railways-delays). One file also works for a quick check. For the 14 December 2026 snapshot, run the following from the repository root.
+
+```sh
+.cache/tools/bin/python scripts/replay.py .cache/rail/history/2026-12-15.parquet .cache/rail/history/2026-12-16.parquet
+```
+
+[replay.py](replay.py) exports reported clocks to a temporary file. [replay.mjs](replay.mjs) runs the map, Nearby and train report code offline. It skips origin dates through the installed snapshot date. Set `TRAINRADAR_DATA` to test a staged data folder. See the [accuracy guide](../docs/accuracy.md) for selection rules and how to interpret the results.
 
 ## Rebuild station delay comparisons
 

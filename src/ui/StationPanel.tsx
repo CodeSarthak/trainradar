@@ -7,6 +7,7 @@ import { DelayCard } from './Delays'
 import { Story } from './Story'
 import { StationSign } from './StationSign'
 import { readBoard, request } from '../core/reports'
+import { freshBoard } from '../core/boardReports'
 import { Back, Heading, Hint, More, iconStyle } from './common'
 import { useApp } from './controller'
 import { enquiryUrl, delayTone, SourceLink } from './detailParts'
@@ -31,9 +32,10 @@ export function StationPanel() {
     [code, slot, filter, a.fixes, a.tracks, a.complete, report],
   )
   const withPlatform = trains.some((row) => !!row.platform)
+  const hasUpdates = report?.data.some((row) => freshBoard(row.checked, a.now))
   async function check() {
     if (data && Date.now() - data.at < MIN) {
-      a.notify('You have the latest station report')
+      a.notify('Checked less than a minute ago')
       return
     }
     setLoading(true)
@@ -78,7 +80,7 @@ export function StationPanel() {
         {a.clock.live ? (
           <button className="text-btn" disabled={loading} onClick={() => void check()}>
             <RefreshCw className={loading ? 'spin' : ''} size={13} />{' '}
-            {loading ? 'Checking…' : report ? 'Updated ' + clock(report.at) : 'Check reports'}
+            {loading ? 'Checking…' : report ? 'Checked ' + clock(report.at) : 'Check reports'}
           </button>
         ) : (
           <span className="muted">{clock(a.now)} IST</span>
@@ -109,11 +111,10 @@ export function StationPanel() {
       <p className="note">
         {filter === 'pass' ? 'Passing within 210 m without a scheduled halt. ' : ''}Last 15 min and
         next 3 hours · IST
-        {err
-          ? ' · No fresh station report'
-          : report && filter !== 'pass'
-            ? ' · Reports checked'
-            : ''}
+        {err || (report && !hasUpdates) ? ' · No fresh station report' : ''}
+        {trains.some((row) => row.actual)
+          ? ' · ✓ Reported, other times estimated'
+          : ' · Times estimated'}
       </p>
       {!trains.length && (
         <Hint
@@ -185,7 +186,10 @@ export function StationPanel() {
                     <b className="late">Cancelled</b>
                   ) : delay !== undefined ? (
                     <>
-                      <b className={late ? 'late' : delayTone(delay)}>{delayLabel(delay, true)}</b>
+                      <b className={late ? 'late' : delayTone(delay)}>
+                        {v.actual ? '✓ ' : '≈'}
+                        {delayLabel(delay, true)}
+                      </b>
                       <small>{changed ? v.event + date : relativeTime}</small>
                     </>
                   ) : (

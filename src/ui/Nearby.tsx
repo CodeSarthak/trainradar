@@ -78,7 +78,7 @@ export function Nearby() {
         {(
           [
             ['earlier', 'Just passed'],
-            ['now', 'Closest match'],
+            ['now', 'Likely matches'],
             ['later', 'Coming up'],
           ] as const
         ).map(([key, label]) => (
@@ -95,7 +95,7 @@ export function Nearby() {
         ))}
       </div>
       <p className="note">
-        Closest point on each train’s route to your pin. Times follow the map clock.
+        Estimated times at the nearest point on each route. Unreported delays can change the order.
       </p>
       <div className="rows">
         {filtered.slice(0, limit).map((v) => (
@@ -107,7 +107,7 @@ export function Nearby() {
             footer={
               <span className="crossing">
                 <MapPin size={12} />
-                {v.distance?.toFixed(1)} km from pin · {clock(v.at)}
+                {v.distance?.toFixed(1)} km from pin · ≈{clock(v.at)}
               </span>
             }
           />
@@ -130,7 +130,7 @@ export function Nearby() {
       </div>
       {nearby.length > 0 && (
         <>
-          <Heading title="Within the circle now" />
+          <Heading title="Estimated nearby" />
           {nearby.slice(0, 6).map(({ r, d }) => (
             <Row key={r.id} r={r} meta={d.toFixed(1) + ' km away'} art={false} />
           ))}

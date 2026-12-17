@@ -161,7 +161,7 @@ export function recentDelays(
         !match.arrived ||
         match.eta === undefined ||
         match.eta > now ||
-        match.eta > match.checked! + 2 * MIN ||
+        match.eta > match.checked! ||
         match.eta < at - 180 * MIN
       )
         continue

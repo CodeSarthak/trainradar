@@ -54,6 +54,7 @@ test('a checked board counts only fresh outcomes matched to this arrival and ori
     { checked: now - 16 * MIN },
     { checked: now + 3 * MIN },
     { eta: now, checked: now - 6 * MIN },
+    { eta: now, checked: now - MIN },
   ])
     assert.deepEqual(score(invalid), [1, 0, 0, 0, 0, 0, 0, []])
   for (const excluded of [

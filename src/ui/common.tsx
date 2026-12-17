@@ -123,6 +123,18 @@ export function Heading({ title, children }: { title: string; children?: ReactNo
 export function iconStyle(t: Train): CSSProperties {
   return { '--service': groups[t.group].color } as CSSProperties
 }
+function runSummary(r: Run, today: number) {
+  if (r.phase === 'waiting') {
+    const date = r.day === today ? 'Today' : dayLabel(r.day)
+    return date + ' · ' + fmt(r.train.stops[0][2])
+  }
+  if (r.phase === 'arrived')
+    return r.fix?.calls.at(-1)?.arrived ? 'Arrived' : 'Past estimated arrival'
+  if (r.phase === 'cancelled') return 'Cancelled'
+  if (r.fix?.unresolvedStop === r.index) return 'Departure unconfirmed'
+  if (r.phase === 'stopped') return 'Expected at ' + name(r.train.stops[r.index][0])
+  return r.speedKnown ? speedText(r) + ' km/h' : ''
+}
 export function Row({
   r,
   train,
@@ -144,22 +156,8 @@ export function Row({
 }) {
   const a = useApp()
   const t = train || r!.train
-  const run = r || a.viewRun(t)
+  const run = r || a.viewRun(t, day)
   const feature = art && trainAlbum(t)[0]
-  const extra =
-    run.phase === 'waiting'
-      ? (run.day === a.day ? 'Today' : dayLabel(run.day)) + ' · ' + fmt(t.stops[0][2])
-      : run.phase === 'arrived'
-        ? 'Arrived'
-        : run.phase === 'cancelled'
-          ? 'Cancelled'
-          : !run.speedKnown
-            ? run.fix?.unresolvedStop === run.index
-              ? 'Departure unconfirmed'
-              : ''
-            : run.phase === 'stopped'
-              ? 'At ' + name(t.stops[run.index][0])
-              : speedText(run) + ' km/h'
   return (
     <button
       className={'train-row' + (!art ? ' dense' : '') + (featured ? ' featured' : '')}
@@ -178,7 +176,7 @@ export function Row({
       <span className="body">
         <span className="row-meta">
           <b className="service">{t.num}</b>
-          <span>{meta ?? extra}</span>
+          <span>{meta ?? runSummary(run, a.day)}</span>
         </span>
         <strong>{t.name}</strong>
         <span className="direction">

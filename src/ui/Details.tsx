@@ -15,7 +15,16 @@ import {
   Play,
 } from 'lucide-react'
 import { name, stations, numberFormat, unitArt } from '../core/catalog'
-import { type Run, inProgress, progress, distanceCovered, fresh, speedText } from '../core/motion'
+import {
+  type Run,
+  inProgress,
+  progress,
+  distanceCovered,
+  fresh,
+  speedText,
+  nextStopIndex,
+  canReport,
+} from '../core/motion'
 import { route } from '../core/geometry'
 import { duration, relative, clock, fmt, delayLabel, dayLabel } from '../core/time'
 import { trainAlbum } from '../core/photos'
@@ -75,6 +84,16 @@ function Dial({ speed }: { speed: number }) {
     </svg>
   )
 }
+function stopLabel(r: Run, arrived: boolean) {
+  if (r.phase === 'waiting') return 'Departs from'
+  if (r.phase === 'arrived') return arrived ? 'Arrived at' : 'Est. arrival'
+  if (r.phase === 'stopped') {
+    if (r.fix?.unresolvedStop === r.index) return 'Last seen at'
+    return arrived ? 'Reported at' : 'Expected at'
+  }
+  return 'Next stop'
+}
+
 function Journey({ r }: { r: Run }) {
   const a = useApp()
   const t = r.train,
@@ -82,12 +101,15 @@ function Journey({ r }: { r: Run }) {
     stops = t.stops
   const pct = progress(r),
     covered = distanceCovered(r)
-  const next = r.phase === 'waiting' ? 0 : r.index + 1,
+  const next = nextStopIndex(r),
     atStop = r.phase === 'stopped'
   const event = atStop ? r.times[r.index * 2 + 1] : r.times[next * 2]
   const when = atStop ? r.index : next,
     code = stops[when][0]
   const finish = r.phase === 'arrived'
+  const call = r.fix?.calls[when]
+  const arrival = call?.arrived ? call.arrival : undefined
+  const cancelled = r.phase === 'cancelled'
   const delay = r.fix?.delay
   const unconfirmed = r.fix?.unresolvedStop === r.index
   const report = r.fix && fresh(r.fix, a.now)
@@ -101,8 +123,11 @@ function Journey({ r }: { r: Run }) {
         (stations[r.fix.station] ? name(r.fix.station) : r.fix.station)
       : undefined
   const loading = a.checking === r.id
-  const liveButton =
-    a.routeReady && a.clock.live && t.group !== 7 && !t.regional && !t.external && inProgress(r)
+  const failure = a.fail?.id === r.id ? a.fail : undefined
+  // A late train may still be running after its projected arrival. A manual
+  // check is available for that dated run without polling other services.
+  const justFinished = finish && arrival === undefined && r.mins - event <= 12 * 60
+  const liveButton = a.routeReady && a.clock.live && canReport(t) && (inProgress(r) || justFinished)
   return (
     <>
       <div className="journey">
@@ -117,7 +142,8 @@ function Journey({ r }: { r: Run }) {
         <div className="trip-sub">
           <span>{fmt(stops[0][2])}</span>
           <span>
-            {numberFormat(covered)} of {numberFormat(trip.total)} km
+            {!cancelled && numberFormat(covered) + ' of '}
+            {numberFormat(trip.total)} km
           </span>
           <span>
             {fmt(stops.at(-1)![1])}
@@ -125,66 +151,54 @@ function Journey({ r }: { r: Run }) {
           </span>
         </div>
       </div>
-      <div className="dashboard-stats">
-        <button
-          className="speed"
-          onClick={() => {
-            a.setRouteTab('stats')
-            a.setSnap('full')
-          }}
-          title={
-            r.speedKnown
-              ? 'Modelled speed · View speed profile'
-              : 'Speed unavailable · View recent performance'
-          }
-        >
-          <Dial speed={r.speedKnown ? r.speed : 0} />
-          <span>
-            <b>{speedText(r)}</b>
-            <small>km/h</small>
-          </span>
-        </button>
-        <button onClick={() => a.seeStop(code)} className="next-stop">
-          <small>
-            {atStop && unconfirmed
-              ? 'Last seen at'
-              : atStop
-                ? 'Stopped at'
-                : finish
-                  ? 'Arrived at'
-                  : r.phase === 'waiting'
-                    ? 'Departs from'
-                    : r.phase === 'cancelled'
-                      ? 'Cancelled'
-                      : 'Next stop'}
-          </small>
-          <b>{name(code)}</b>
-          <span>
-            {atStop && unconfirmed ? (
-              'Departure unconfirmed'
-            ) : (
-              <>
-                {atStop ? 'Leaves ' : ''}
-                {readable(event)}
-                {!finish && r.phase !== 'cancelled'
-                  ? ' · ' + relative(event - r.mins).toLowerCase()
-                  : ''}
-              </>
-            )}
-          </span>
-        </button>
-        {report && delay !== undefined ? (
-          <div className={'arrival ' + delayTone(delay)} title={observation}>
-            <b>{delay === 0 ? 'On time' : (delay > 0 ? '+' : '−') + Math.abs(delay) + 'm'}</b>
-            <small>Last report</small>
-          </div>
-        ) : (
-          <div className="arrival">
-            <b>{numberFormat(trip.total - covered)}</b>
-            <small>km left</small>
-          </div>
-        )}
-      </div>
+      {!cancelled && (
+        <div className="dashboard-stats">
+          <button
+            className="speed"
+            onClick={() => {
+              a.setRouteTab('stats')
+              a.setSnap('full')
+            }}
+            title={
+              r.speedKnown
+                ? 'Modelled speed · View speed profile'
+                : 'Speed unavailable · View recent performance'
+            }
+          >
+            <Dial speed={r.speedKnown ? r.speed : 0} />
+            <span>
+              <b>{speedText(r)}</b>
+              <small>km/h</small>
+            </span>
+          </button>
+          <button onClick={() => a.seeStop(code)} className="next-stop">
+            <small>{stopLabel(r, arrival !== undefined)}</small>
+            <b>{name(code)}</b>
+            <span>
+              {atStop && unconfirmed ? (
+                'Departure unconfirmed'
+              ) : (
+                <>
+                  {atStop ? 'Est. dep. ' : ''}
+                  {finish && arrival !== undefined ? fmt(arrival) : readable(event)}
+                  {!finish ? ' · ' + relative(event - r.mins).toLowerCase() : ''}
+                </>
+              )}
+            </span>
+          </button>
+          {report && delay !== undefined ? (
+            <div className={'arrival ' + delayTone(delay)} title={observation}>
+              <b>{delay === 0 ? 'On time' : (delay > 0 ? '+' : '−') + Math.abs(delay) + 'm'}</b>
+              <small>Last report</small>
+            </div>
+          ) : (
+            <div className="arrival">
+              <b>{numberFormat(trip.total - covered)}</b>
+              <small>km left</small>
+            </div>
+          )}
+        </div>
+      )}
       <div className="actions">
         <button onClick={a.fullRoute}>
           <Route /> Route
@@ -199,7 +213,7 @@ function Journey({ r }: { r: Run }) {
           {a.follow ? 'Following' : 'Follow'}
         </button>
         <button
-          disabled={a.waitingForRide || r.phase === 'cancelled'}
+          disabled={a.waitingForRide || cancelled}
           aria-busy={a.waitingForRide}
           className="solid"
           onClick={() => a.ride()}
@@ -222,7 +236,7 @@ function Journey({ r }: { r: Run }) {
           </span>
         </button>
       )}
-      {r.phase === 'cancelled' && (
+      {cancelled && (
         <p className="notice">
           <TriangleAlert size={16} /> This run was reported cancelled.
         </p>
@@ -232,12 +246,19 @@ function Journey({ r }: { r: Run }) {
           <>
             <RefreshCw className="spin" size={13} /> Checking the latest report…
           </>
+        ) : failure?.changed ? (
+          <>
+            <TriangleAlert size={13} />
+            <span>Route mismatch · verify stops on NTES</span>
+          </>
         ) : r.fix ? (
           <>
             <i className={report ? 'pulse' : 'soft-dot'} />{' '}
-            <span>
-              {report ? (r.fix.eta ? 'Update' : 'Reported') : 'Last report'} · {name(r.fix.station)}{' '}
-              · {clock(r.fix.stamp)} IST
+            <span className="report-source" title="Train status via Loko · Where Is My Train">
+              {report ? (r.fix.eta ? 'Update' : 'Reported') : 'Projected since'}
+              {r.fix.station && <span> · {name(r.fix.station)}</span>}
+              {' · '}
+              <time dateTime={new Date(r.fix.stamp).toISOString()}>{clock(r.fix.stamp)} IST</time>
             </span>
           </>
         ) : (
@@ -250,9 +271,9 @@ function Journey({ r }: { r: Run }) {
                   ? 'Regional timetable'
                   : t.external
                     ? 'Fetched schedule'
-                    : a.fail === r.id
-                      ? 'No fresh report · using timetable'
-                      : 'Timetable & recent patterns'}
+                    : failure
+                      ? 'No fresh report · estimated'
+                      : 'Estimated · timetable & past runs'}
             </span>
           </>
         )}
@@ -282,12 +303,22 @@ function StopTable({ r }: { r: Run }) {
   const earlier = r.index > 2 && !past ? r.index : 0
   const [limit, setLimit] = useState(25)
   const startRow = Math.max(0, earlier - 1)
+  const nextIndex = r.phase === 'stopped' ? r.index : nextStopIndex(r)
+  const recent = fresh(r.fix, a.now)
+  const marker =
+    r.phase === 'stopped'
+      ? r.fix?.calls[nextIndex]?.arrived
+        ? 'Reported'
+        : 'Expected'
+      : r.phase === 'waiting'
+        ? 'Origin'
+        : 'Next'
   return (
     <div>
       <div className="stops-caption">
         <span>{stops.length} stations</span>
         <span>Schedule</span>
-        <span>{r.fix ? 'Running' : 'Expected'}</span>
+        <span>{r.phase === 'cancelled' ? 'Cancelled' : recent ? 'Running' : 'Expected'}</span>
       </div>
       {startRow > 0 && (
         <button className="more earlier" onClick={() => setPast(true)}>
@@ -298,12 +329,8 @@ function StopTable({ r }: { r: Run }) {
         {stops.slice(startRow, startRow + limit).map(([code, arr, dep], index) => {
           const i = startRow + index
           const c = r.fix?.calls[i]
-          const next =
-            r.phase === 'waiting'
-              ? i === 0
-              : r.phase === 'stopped'
-                ? i === r.index
-                : r.phase === 'running' && i === r.index + 1
+          const next = i === nextIndex && (inProgress(r) || r.phase === 'waiting') && !c?.skipped
+          const inactive = c?.skipped || r.phase === 'cancelled'
           const first = i === 0,
             last = i === stops.length - 1
           const passed = r.mins >= r.times[2 * i + 1]
@@ -342,8 +369,8 @@ function StopTable({ r }: { r: Run }) {
                   <b>{name(code)}</b>
                   <small>
                     {code} {offset > 0 ? ' · Day ' + (offset + 1) : ''}
-                    {c?.platform ? ' · PF ' + c.platform : ''}
-                    {next ? ' · ' + (r.halt ? 'Here' : 'Next') : ''}
+                    {recent && !inactive && c?.platform ? ' · PF ' + c.platform : ''}
+                    {next && ' · ' + marker}
                   </small>
                 </span>
                 <span className="scheduled">
@@ -371,26 +398,27 @@ function StopTable({ r }: { r: Run }) {
                   <div className="facts">
                     <span>Service date</span>
                     <b>{dayLabel(r.day + offset, true)}</b>
-                    {!first && (
+                    {!inactive && !first && (
                       <>
                         <span>Arrival</span>
                         <b>
-                          {fmt(arr)} → {c?.arrived ? fmt(c.arrival!) : readable(r.times[2 * i])}{' '}
-                          {c?.arrived ? 'actual' : 'expected'}
+                          {fmt(c?.scheduledArrival ?? arr)} →{' '}
+                          {c?.arrived ? fmt(c.arrival!) : readable(r.times[2 * i])}{' '}
+                          {c?.arrived ? 'reported' : 'expected'}
                         </b>
                       </>
                     )}
-                    {!last && (
+                    {!inactive && !last && (
                       <>
                         <span>Departure</span>
                         <b>
-                          {fmt(dep)} →{' '}
+                          {fmt(c?.scheduledDeparture ?? dep)} →{' '}
                           {c?.departed ? fmt(c.departure!) : readable(r.times[2 * i + 1])}{' '}
-                          {c?.departed ? 'actual' : 'expected'}
+                          {c?.departed ? 'reported' : 'expected'}
                         </b>
                       </>
                     )}
-                    {!first && !last && (
+                    {!inactive && !first && !last && (
                       <>
                         <span>Scheduled halt</span>
                         <b>{dep > arr ? duration(dep - arr) : 'Brief stop'}</b>
