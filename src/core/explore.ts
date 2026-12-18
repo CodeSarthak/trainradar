@@ -189,6 +189,49 @@ export function between(a: string, b: string, ts: number, fixes: Fixes) {
   }
   return out.sort((a, b) => a.until - b.until)
 }
+export type Wake = {
+  code: string
+  t: Train
+  day: number
+  leave: number
+  arrive: number
+  calls: number
+}
+// Where a direct train boarded on `day` from 20:00 to midnight can arrive the
+// next morning from 05:00 to before 09:00. Uses scheduled calls, not modelled
+// running times, and keeps the earliest arrival at each station. `calls` counts
+// the mainline services there that day, so a list can put major stations first.
+export function byBreakfast(from: string, day: number) {
+  const best = new Map<string, Wake>()
+  const calls = new Map(stationActivity(day + 1).map((s) => [s.code, s.mainline]))
+  for (const t of stationTrains.get(from) || []) {
+    // Suburban, special, tourist and parcel services.
+    if (t.group >= 5 || t.motionClass === 'EMU') continue
+    t.stops.forEach(([code, , dep], i) => {
+      if (code !== from || dep % 1440 < 20 * 60) return
+      const origin = day - Math.floor(dep / 1440)
+      if (!enabled(t, origin)) return
+      const night = dep - (dep % 1440)
+      for (let j = i + 1; j < t.stops.length; j++) {
+        const [to, arr] = t.stops[j]
+        const morning = arr - night - 1440
+        if (morning >= 9 * 60) break
+        if (morning < 5 * 60 || to === from) continue
+        const arrive = start(origin) + arr * MIN
+        if ((best.get(to)?.arrive ?? Infinity) <= arrive) continue
+        best.set(to, {
+          code: to,
+          t,
+          day: origin,
+          leave: start(origin) + dep * MIN,
+          arrive,
+          calls: calls.get(to) || 0,
+        })
+      }
+    })
+  }
+  return [...best.values()].sort((a, b) => a.arrive - b.arrive || a.code.localeCompare(b.code))
+}
 export function nearestStations(p: Point, limit = 5) {
   const nearest: { code: string; distance: number }[] = []
   if (limit <= 0) return nearest

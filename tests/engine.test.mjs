@@ -16,7 +16,7 @@ import {
 import { route, leg, km, boxes, bearing, along } from '../src/core/geometry.ts'
 import { today, DAY, MIN, dayString, start, fmt } from '../src/core/time.ts'
 import { readReport, parseSchedule } from '../src/core/reports.ts'
-import { board, passages, stationMatches, between } from '../src/core/explore.ts'
+import { board, passages, stationMatches, between, byBreakfast } from '../src/core/explore.ts'
 load()
 const at = Date.parse('2026-12-15T17:12:00+05:30')
 const date = today(at)
@@ -439,4 +439,30 @@ test('the Dekakund and Rowghat branches are available in both directions', () =>
       if (!branch.match) assert(branch.xy.length > 10)
     }
   }
+})
+test('by breakfast lists direct overnight trips from the scheduled timetable', () => {
+  // The roadmap example: board at KSR Bengaluru on Friday 18 December 2026.
+  const friday = today(Date.parse('2026-12-18T12:00:00+05:30'))
+  const list = byBreakfast('SBC', friday)
+  assert.equal(new Set(list.map((w) => w.t.num)).size, 15)
+  assert.equal(list.length, 91)
+  assert.equal(new Set(list.map((w) => w.code)).size, list.length)
+  const wake = (code) => list.find((w) => w.code === code)
+  assert.equal(wake('MAS').t.num, '16022')
+  assert.equal(fmt((wake('MAS').arrive - start(friday + 1)) / MIN), '06:45')
+  assert.equal(wake('HPT').t.num, '16592')
+  assert.equal(fmt((wake('HPT').leave - start(friday)) / MIN), '21:50')
+  assert.equal(fmt((wake('HPT').arrive - start(friday + 1)) / MIN), '07:00')
+  for (const w of list) {
+    assert(w.leave >= start(friday) + 20 * 60 * MIN && w.leave < start(friday + 1), w.t.num)
+    assert(w.arrive >= start(friday + 1) + 5 * 60 * MIN, w.code)
+    assert(w.arrive < start(friday + 1) + 9 * 60 * MIN, w.code)
+    assert(w.t.group < 5 && w.t.motionClass !== 'EMU', w.t.num)
+    assert(enabled(w.t, w.day), w.t.num)
+  }
+  assert.deepEqual(byBreakfast('NOPE', friday), [])
+  // Commuter services don't count, so Andheri isn't a major station from Vadodara.
+  const calls = new Map(byBreakfast('BRC', friday).map((w) => [w.code, w.calls]))
+  assert.equal(Math.max(...calls.values()), calls.get('NDLS'))
+  assert(calls.get('ADH') < calls.get('PUNE'))
 })
