@@ -161,8 +161,9 @@ async function features(browser, engine, width) {
     )
     assert.deepEqual(overflow, [], name + ' horizontal overflow ' + overflow)
   }
+  // Labels are drawn on a canvas, so wait for a matching one before tapping it.
   const tapLabel = async (pattern) => {
-    const { x, y } = await page.evaluate((re) => {
+    const label = await page.waitForFunction((re) => {
       const edge = document.querySelector('.panel').getBoundingClientRect()
       return window
         .inkLabels()
@@ -176,6 +177,7 @@ async function features(browser, engine, width) {
             (p.x > edge.right || p.y < edge.top),
         )
     }, pattern.source)
+    const { x, y } = await label.jsonValue()
     if (phone) await page.touchscreen.tap(x, y)
     else await page.mouse.click(x, y)
   }
