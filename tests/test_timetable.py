@@ -1,5 +1,6 @@
 """Small synthetic examples. No NTES downloads or production tables."""
 
+from datetime import date, timedelta
 import json
 from pathlib import Path
 import tempfile
@@ -8,7 +9,7 @@ import unittest
 import duckdb
 from scripts.evaluate import score_calls
 from scripts.replay import export_events
-from scripts.timetable import midnight_calls
+from scripts.timetable import calendar, midnight_calls
 
 
 class EvaluationTests(unittest.TestCase):
@@ -56,6 +57,79 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(
                 db.execute('select * from scores').fetchall(), [('MEX', 10, 6, 56, 50, 54, 60)]
             )
+
+
+# A 35-day window ending on Monday 14 December 2026. Bit 0 is Sunday.
+LAST = date(2026, 12, 14)
+FIRST = LAST - timedelta(days=34)
+SUN, MON, TUE, WED, THU, FRI, SAT = (1 << i for i in range(7))
+DAILY = 0b1111111
+
+
+def runs(first=FIRST, last=LAST, every=1, status='completed'):
+    return [(first + timedelta(days=i), status) for i in range(0, (last - first).days + 1, every)]
+
+
+class CalendarTests(unittest.TestCase):
+    def test_daily_and_weekly_services(self):
+        self.assertEqual(calendar(runs(), LAST, 0, False), DAILY)
+        wednesdays = runs(date(2026, 11, 11), every=7)
+        self.assertEqual(len(wednesdays), 5)
+        self.assertEqual(calendar(wednesdays, LAST, 0, False), WED)
+        weekend = runs(date(2026, 11, 15), every=7) + runs(date(2026, 11, 16), every=7)
+        self.assertEqual(calendar(weekend, LAST, 0, False), SUN | MON)
+
+    def test_one_run_is_not_a_service(self):
+        self.assertEqual(calendar([(LAST, 'completed')], LAST, 0, False), 0)
+        self.assertEqual(calendar([], LAST, 0, False), 0)
+
+    def test_special_services_need_three_runs_on_each_weekday(self):
+        evidence = [
+            (date(2026, 11, 25), 'completed'),
+            (date(2026, 12, 2), 'completed'),
+            (date(2026, 12, 10), 'completed'),
+        ]
+        # Two Wednesdays are enough for a regular service. A lone Thursday is not.
+        self.assertEqual(calendar(evidence, LAST, 0, False), WED)
+        self.assertEqual(calendar(evidence, LAST, 0, True), 0)
+        evidence.append((date(2026, 12, 9), 'completed'))
+        self.assertEqual(calendar(evidence, LAST, 0, True), WED)
+
+    def test_recent_cancellations_and_withdrawn_weekdays(self):
+        def daily_except(dropped, status='cancelled'):
+            kept = [(d, s) for d, s in runs() if d not in dropped]
+            return kept + [(d, status) for d in dropped]
+
+        # One cancelled Friday keeps the day. Two in a row remove it.
+        once = daily_except({date(2026, 12, 11)})
+        self.assertEqual(calendar(once, LAST, 0, False), DAILY)
+        twice = daily_except({date(2026, 12, 4), date(2026, 12, 11)})
+        self.assertEqual(calendar(twice, LAST, 0, False), DAILY & ~FRI)
+        # A weekday that stopped appearing in the archive two weeks ago is dropped.
+        sundays = [(d, s) for d, s in runs() if d.weekday() != 6 or d <= date(2026, 11, 22)]
+        self.assertEqual(calendar(sundays, LAST, 0, False), DAILY & ~SUN)
+
+    def test_withdrawn_service(self):
+        # A service needs a run in the last eight days, each weekday one in the last 13.
+        self.assertEqual(calendar(runs(last=date(2026, 12, 5)), LAST, 0, False), 0)
+        # Last seen on Sunday 6 December. Monday last ran on 30 November.
+        self.assertEqual(calendar(runs(last=date(2026, 12, 6)), LAST, 0, False), DAILY & ~MON)
+
+    def test_long_journeys_are_judged_on_days_that_could_have_finished(self):
+        # Runs from 5 December onward have not completed in the archive yet.
+        evidence = runs(last=date(2026, 12, 4))
+        self.assertEqual(calendar(evidence, LAST, 0, False), 0)
+        self.assertEqual(calendar(evidence, LAST, 3, False), DAILY)
+        # Unfinished runs after the reliable date do not count as cancellations.
+        unfinished = runs(date(2026, 12, 5), status='cancelled')
+        self.assertEqual(calendar(evidence + unfinished, LAST, 3, False), DAILY)
+
+    def test_new_daily_service_from_its_first_week(self):
+        week = runs(date(2026, 12, 8))
+        self.assertEqual(calendar(week, LAST, 0, False), DAILY)
+        self.assertEqual(calendar(week, LAST, 0, True), 0)
+        # Three starts are not yet enough to assume the other weekdays.
+        self.assertEqual(calendar(runs(date(2026, 12, 12)), LAST, 0, False), 0)
 
 
 class MidnightTests(unittest.TestCase):
