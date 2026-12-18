@@ -198,12 +198,14 @@ export function Row({
 }
 export function StationRow({
   code,
+  detail,
   meta,
   action,
   rank,
 }: {
   code: string
   rank?: number
+  detail?: ReactNode
   meta?: ReactNode
   action?: (c: string) => void
 }) {
@@ -226,7 +228,9 @@ export function StationRow({
       <span className="body">
         <strong>{name(code)}</strong>
         <span>
-          {[stationRole(code), data[5] || data[3]].filter(Boolean).join(' · ') || 'Railway station'}
+          {detail ??
+            ([stationRole(code), data[5] || data[3]].filter(Boolean).join(' · ') ||
+              'Railway station')}
         </span>
       </span>
       <span className="station-suffix">{meta ?? code}</span>

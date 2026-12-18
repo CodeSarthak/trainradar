@@ -378,29 +378,30 @@ export function Between() {
 function Breakfast({ from }: { from: string }) {
   const a = useApp()
   const [limit, setLimit] = useState(15)
+  const [sort, setSort] = useState(false)
   const day = today(a.now)
   const list = useMemo(() => byBreakfast(from, day), [from, day, a.complete])
   return (
     <>
-      <Heading title={list.length + ' places by breakfast'} />
+      <Heading title={list.length + ' places by breakfast'}>
+        <button className="text-btn" onClick={() => setSort(!sort)}>
+          {sort ? 'By arrival' : 'Major stations'}
+          <ArrowDownUp size={13} />
+        </button>
+      </Heading>
       <p className="note">
         Board on {dayLabel(day)} from 20:00, arrive 05:00–09:00 next day · Direct trains · Scheduled
         times, IST
       </p>
       {list.length ? (
         <div className="rows">
-          {list.slice(0, limit).map((w) => (
-            <Row
+          {(sort ? list : [...list].sort((a, b) => b.calls - a.calls)).slice(0, limit).map((w) => (
+            <StationRow
               key={w.code}
-              train={w.t}
-              day={w.day}
-              art={false}
+              code={w.code}
+              detail={`${clock(w.leave)} → ${clock(w.arrive)} · ${w.t.num} ${w.t.name}`}
               meta={duration((w.arrive - w.leave) / MIN)}
-              footer={
-                <span className="crossing">
-                  {clock(w.leave)} <ArrowRight size={12} /> {clock(w.arrive)} {name(w.code)}
-                </span>
-              }
+              action={() => a.select(w.t, w.day)}
             />
           ))}
           <More count={list.length - limit} onClick={() => setLimit((l) => l + 15)} />

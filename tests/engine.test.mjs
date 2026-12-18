@@ -461,4 +461,8 @@ test('by breakfast lists direct overnight trips from the scheduled timetable', (
     assert(enabled(w.t, w.day), w.t.num)
   }
   assert.deepEqual(byBreakfast('NOPE', friday), [])
+  // Commuter services don't count, so Andheri isn't a major station from Vadodara.
+  const calls = new Map(byBreakfast('BRC', friday).map((w) => [w.code, w.calls]))
+  assert.equal(Math.max(...calls.values()), calls.get('NDLS'))
+  assert(calls.get('ADH') < calls.get('PUNE'))
 })
