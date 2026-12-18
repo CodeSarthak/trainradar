@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { load } from '../tests/data.mjs'
+import { CHECK, moveAlarm, planAlarm } from '../src/core/alarm.ts'
 import { asof, numbered, point } from '../src/core/catalog.ts'
 import { passages, spottingScore } from '../src/core/explore.ts'
 import { route } from '../src/core/geometry.ts'
@@ -20,9 +21,14 @@ const scheduled = [],
 const uncorrected = [],
   withReport = []
 const counts = { eligibleRuns: 0, attempted: 0, unconfirmed: 0, shifted: 0 }
+const alarms = { count: 0, estimateTooLate: 0, missedWithoutNetwork: 0, missed: 0, checks: 0 }
+const alarmLead = [],
+  alarmWait = []
 const valid = (actual, due) =>
   actual !== null && due !== null && actual >= due - 180 && actual <= due + 1440
 const similar = (a, b) => a !== null && Math.abs(a - b) <= 10
+const sameStops = (train, calls) =>
+  train.stops.length === calls.length && calls.every(([code], i) => train.stops[i][0] === code)
 
 function evaluateMap(train, day, date, calls) {
   const trip = route(train)
@@ -59,12 +65,7 @@ function evaluateMap(train, day, date, calls) {
 }
 
 function evaluateUpdates(train, day, date, calls) {
-  if (
-    !canReport(train) ||
-    train.stops.length !== calls.length ||
-    !calls.every(([code], i) => train.stops[i][0] === code)
-  )
-    return
+  if (!canReport(train) || !sameStops(train, calls)) return
   const epoch = (m) => (m === null ? undefined : (start(day) + m * MIN) / 1000)
   const rows = calls.map(([station_code, a, b]) => ({
     station_code,
@@ -120,6 +121,55 @@ function evaluateUpdates(train, day, date, calls) {
   }
 }
 
+// Set an alarm four hours before it would ring. Compare it with no further
+// network and with the app's own checks. Each check sees only past events.
+function evaluateAlarm(train, day, date, calls) {
+  if (!canReport(train) || !sameStops(train, calls)) return
+  const epoch = (m) => (start(day) + m * MIN) / 1000
+  function reportAt(now) {
+    const seen = (m) => (m !== null && epoch(m) * 1000 <= now ? epoch(m) : undefined)
+    const rows = calls.map(([station_code, a, b, arrival, departure]) => ({
+      station_code,
+      sch_arrival_tm: a === null ? undefined : epoch(a),
+      sch_departure_tm: b === null ? undefined : epoch(b),
+      actual_arrival_tm: seen(arrival),
+      actual_departure_tm: seen(departure),
+    }))
+    const last = rows.findLast((r) => r.actual_arrival_tm || r.actual_departure_tm)
+    if (!last) return
+    last.curStn = true
+    const lastUpdateIsoDate = new Date(now).toISOString()
+    const report = { train_number: train.num, start_date: date, lastUpdateIsoDate }
+    try {
+      return readReport({ ...report, days_schedule: rows }, train, day, now)
+    } catch {}
+  }
+  for (let stop = 3; stop < calls.length; stop += 4) {
+    const [, due, , arrival] = calls[stop]
+    if (!valid(arrival, due) || !similar(due, train.stops[stop][1])) continue
+    const usual = Math.min(train.stops[stop - 2][1], train.times[2 * stop - 4])
+    let now = start(day) + (usual - 240) * MIN
+    let alarm = planAlarm(train, day, stop, now, reportAt(now))
+    if (!alarm) continue
+    const reached = start(day) + arrival * MIN
+    alarms.count++
+    if (train.times[2 * stop - 4] > arrival) alarms.estimateTooLate++
+    if (alarm.at > reached) alarms.missedWithoutNetwork++
+    for (let later = true; later;) {
+      now = alarm.at - CHECK
+      const fix = reportAt(now)
+      alarms.checks++
+      const next = fix ? moveAlarm(alarm, train, fix, now) : alarm
+      later = next.at > alarm.at
+      alarm = next
+    }
+    if (alarm.at > reached) alarms.missed++
+    alarmLead.push((reached - alarm.at) / MIN)
+    const halt = calls[stop - 2][3]
+    if (halt !== null) alarmWait.push(halt - (alarm.at - start(day)) / MIN)
+  }
+}
+
 function metrics(values) {
   if (!values.length) return { count: 0 }
   const sorted = values.sort((a, b) => a - b)
@@ -161,6 +211,7 @@ for await (const line of input) {
   counts.eligibleRuns++
   evaluateMap(train, day, d, calls)
   evaluateUpdates(train, day, d, calls)
+  evaluateAlarm(train, day, d, calls)
 }
 if (!model.length) throw Error('No comparable arrivals after the snapshot dated ' + asof)
 console.log(
@@ -171,6 +222,11 @@ console.log(
       arrivalMinutes: { timetable: metrics(scheduled), model: metrics(model) },
       alongRouteKm: metrics(distances),
       nearby: nearby(),
+      alarm: {
+        ...alarms,
+        minutesBeforeStop: metrics(alarmLead),
+        minutesBeforeSecondHalt: metrics(alarmWait),
+      },
       nextStopMinutes: { withoutReport: metrics(uncorrected), withReport: metrics(withReport) },
     },
     null,

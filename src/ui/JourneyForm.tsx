@@ -60,7 +60,7 @@ function PickTrain({ choose }: { choose: (train: Train) => void }) {
   )
 }
 
-function StopPick({
+export function StopPick({
   train,
   value,
   label,

@@ -6,6 +6,7 @@ import { preview } from 'vite'
 import { chromium, webkit } from 'playwright'
 import { read } from './data.mjs'
 import { passportChecks } from './passport.mjs'
+import { alarmChecks } from './alarm.mjs'
 import { installNetwork, stationTrains, numbered } from '../src/core/catalog.ts'
 import { enabled } from '../src/core/motion.ts'
 import { MIN, start, today } from '../src/core/time.ts'
@@ -153,7 +154,7 @@ async function features(browser, engine, width) {
     const overflow = await page.evaluate(() =>
       [
         ...document.querySelectorAll(
-          '.sheet,.sheet-page,.dashboard-stats,.stop-button,.report,.delay-filters,.delay-map-top,.rail-story,.mystery-actions,.mystery-options,.daily-photo,.result-links,.mystery-pick,.mystery-game,.passport-form,.passport-tools,.passport-actions,.passport-row,.dialog-body',
+          '.sheet,.sheet-page,.dashboard-stats,.stop-button,.report,.delay-filters,.delay-map-top,.rail-story,.mystery-actions,.mystery-options,.daily-photo,.result-links,.mystery-pick,.mystery-game,.passport-form,.passport-tools,.passport-actions,.passport-row,.alarm-times,.alarm-limits,.subhead,.dialog-body',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 2)
@@ -293,6 +294,11 @@ async function features(browser, engine, width) {
     assert.deepEqual(errors, [])
     console.log(tag, 'Rail Passport map, journey log and ticket OK')
     if (process.env.TEST_PASSPORT) return
+    await alarmChecks({ page, open, click, loc, visible, snap, phone })
+    await page.clock.setFixedTime(new Date(sample))
+    assert.deepEqual(errors, [])
+    console.log(tag, 'wake-up alarm, late report, reload and missed alarm OK')
+    if (process.env.TEST_ALARM) return
     await open('?delays=1')
     await visible('.delay-list button')
     await snap('delays')

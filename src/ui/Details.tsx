@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  AlarmClock,
   ArrowRight,
   Box,
   ChevronUp,
@@ -470,14 +471,24 @@ export function TrainPanel() {
         action={
           !r.train.external &&
           r.train.group !== 7 && (
-            <button
-              className="text-btn log-ride"
-              title="Add to Rail Passport"
-              aria-label="Add to Rail Passport"
-              onClick={() => a.openLog(r.train.num)}
-            >
-              <TicketPlus size={16} /> Log ride
-            </button>
+            <>
+              <button
+                className="icon blue"
+                title="Wake me before my stop"
+                aria-label="Wake me before my stop"
+                onClick={() => a.show('alarm')}
+              >
+                <AlarmClock size={18} />
+              </button>
+              <button
+                className="text-btn log-ride"
+                title="Add to Rail Passport"
+                aria-label="Add to Rail Passport"
+                onClick={() => a.openLog(r.train.num)}
+              >
+                <TicketPlus size={16} /> Log ride
+              </button>
+            </>
           )
         }
       />

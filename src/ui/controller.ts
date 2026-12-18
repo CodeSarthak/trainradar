@@ -20,6 +20,7 @@ import { useTrainReports } from './useTrainReports'
 import { useDelays } from './useDelays'
 import { useMystery } from './useMystery'
 import { usePassport } from './usePassport'
+import { useAlarm } from './useAlarm'
 import type { RailTrip } from '../core/passport'
 import { apart, sharedDay } from '../core/mystery'
 import { nearestStations } from '../core/explore'
@@ -58,6 +59,7 @@ export type Page =
       sort: 'distance' | 'busy' | 'speed' | 'parcel' | 'special'
     }
 export type Popup =
+  | 'alarm'
   | 'logTrip'
   | 'railTicket'
   | 'invite'
@@ -161,6 +163,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   }, [])
   const { fixes, check, checking, fail, formations, setFormations, loadSchedule, resetRequests } =
     useTrainReports(notify)
+  const alarm = useAlarm(fixes, check, () => show('alarm'))
   const locationId = useRef(0)
   const redirect = useRef(false)
   const [returnPose, setReturnPose] = useState<Pose>()
@@ -866,6 +869,9 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   })
   return {
     phase,
+    alarm,
+    // Reports for the real clock. `fixes` is empty during a map replay.
+    reports: fixes,
     passport,
     openPassport,
     openLog,

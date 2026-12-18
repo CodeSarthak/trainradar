@@ -12,6 +12,7 @@ import { MapTop, Legend, Footer, Dialog, Credit } from './ui/Controls'
 import { DelayPanel, DelayKey } from './ui/Delays'
 import { MysteryPanel } from './ui/Mystery'
 import { PassportPanel } from './ui/Passport'
+import { AlarmBar } from './ui/Alarm'
 import { StationPanel } from './ui/StationPanel'
 import { RideControls } from './ui/RideControls'
 import { Titlebar } from './ui/common'
@@ -248,6 +249,7 @@ export function App({
             <Panel />
           </>
         )}
+        <AlarmBar />
         <Credit />
         {!tracks && !a.three && (!a.small || phase === 'offline' || phase === 'no-rails') && (
           <div role="status" className="surface data-stage">
