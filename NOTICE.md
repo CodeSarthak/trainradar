@@ -25,10 +25,11 @@ Each external work keeps its own terms. The table is a guide to the accompanying
 | 2025 imagery, terrain and land | Contains modified Copernicus Sentinel data (2025). See [imagery sources and transformations](docs/rides/sources.md), [terrain credits](public/terrain-credits.txt) and [Natural Earth](https://www.naturalearthdata.com/). |
 | Fonts | [Inter](public/brand/inter-licence.txt) and [Manrope](public/brand/manrope-licence.txt), both under the SIL Open Font License. |
 | Bundled software | See [package-lock.json](package-lock.json) for versions. Vite writes dependency notices to `dist/third-party-licences.txt` during a production build. |
+| Android app shell | [Capacitor](https://capacitorjs.com/) core and plugins, under the MIT License. See [package-lock.json](package-lock.json) for versions and the [Android guide](docs/android.md). |
 
 ## Sources used separately
 
-The Survey of India outline is copyright Survey of India and restricted to permitted non-commercial uses. It is [installed separately](docs/map-data.md). External tiles, the EOX imagery fallback and on-demand [Loko reports](https://loko.devh.in/docs) rely on the respective providers. Confirm their attribution, access and reuse conditions for your deployment. Do not treat availability of a public endpoint as permission for bulk collection.
+The Survey of India outline is copyright Survey of India and restricted to permitted non-commercial uses. It is [installed separately](docs/map-data.md). External tiles, the EOX imagery fallback and on-demand [Loko reports](https://loko.devh.in/docs) rely on the respective providers. Confirm their attribution, access and reuse conditions for your deployment. Do not treat availability of a public endpoint as permission for bulk collection. A built Android APK also contains the outline. See the [Android guide](docs/android.md).
 
 ## Screenshots
 

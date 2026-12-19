@@ -1,0 +1,6 @@
+{
+  "appId": "in.co.trainradar",
+  "appName": "TrainRadar",
+  "webDir": "dist-app",
+  "server": { "hostname": "trainradar.co.in", "androidScheme": "https" }
+}

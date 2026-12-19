@@ -3,7 +3,7 @@
   display: flex;
   flex-direction: column;
   z-index: 3;
-  top: var(--gap);
+  top: calc(var(--gap) + var(--safe-top));
   bottom: var(--gap);
   left: var(--gap);
   width: var(--width);

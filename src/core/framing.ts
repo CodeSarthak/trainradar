@@ -22,6 +22,19 @@ export function phoneOverview(width: number, height: number) {
   }
 }
 
+export type Edges = { left: number; right: number; bottom: number }
+
+// Space the side panel, the map controls and the screen edges cover.
+export function widePadding(width: number, panel: boolean, safe: Edges) {
+  const side = width > 1050 ? 382 : width > 855 ? 346 : 316
+  return {
+    left: panel ? Math.min(side + 16, width * 0.48) + safe.left : 0,
+    right: 24 + safe.right,
+    top: 10,
+    bottom: 42 + safe.bottom,
+  }
+}
+
 export type Snap = 'mini' | 'half' | 'full'
 
 // The sheet and the camera need the same visible map height on small screens.
@@ -35,12 +48,13 @@ export function sheetInset(
     station?: boolean
     mystery?: boolean
     passport?: boolean
+    safeTop?: number
   } = {},
 ) {
   if (panel.fullscreen) return 0
   if (panel.three) return Math.min(187, height * 0.28)
   if (snap === 'mini') return panel.train ? 110 : 94
-  if (snap === 'full') return Math.max(240, height - 80)
+  if (snap === 'full') return Math.max(240, height - 80 - (panel.safeTop ?? 0))
   if (panel.mystery || panel.passport) return Math.min(414, Math.round(height * 0.49))
   if (panel.train) return Math.min(346, Math.round(height * 0.46))
   if (panel.station) return Math.min(354, height * 0.48)

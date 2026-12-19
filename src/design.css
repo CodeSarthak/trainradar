@@ -10,6 +10,9 @@
 
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   font-family:
     'Inter Variable',
     -apple-system,
@@ -565,7 +568,7 @@ kbd {
   align-items: center;
   gap: 7px;
   position: absolute;
-  top: var(--gap);
+  top: calc(var(--gap) + var(--safe-top));
   left: calc(var(--width) + 2 * var(--gap));
   padding: 10px 13px;
   font-size: 12px;
@@ -730,4 +733,26 @@ kbd {
   68% {
     transform: translateX(2px);
   }
+}
+
+/* The wide layout clears the sides of a phone or tablet. Desktop insets are 0. */
+.radar:not(.mobile) :is(.surface.panel, .data-stage.surface, .map-scale, .trackside) {
+  margin-left: var(--safe-left);
+}
+.radar:not(.mobile) :is(.map-top, .map-controls) {
+  margin-right: var(--safe-right);
+}
+.radar:not(.mobile) :is(.surface.panel, .map-controls, .map-scale, .legend, .placing-note) {
+  margin-bottom: var(--safe-bottom);
+}
+.radar:not(.mobile) .credits {
+  padding-right: max(8px, var(--safe-right));
+  padding-bottom: max(3px, var(--safe-bottom));
+}
+/* The attribution grows by the bottom inset, so the ride controls move up too. */
+.radar.ride:not(.mobile) .camera {
+  margin-bottom: var(--safe-bottom);
+}
+.radar.ride:not(.mobile) :is(.scene-actions, .ride-light) {
+  margin-top: var(--safe-top);
 }

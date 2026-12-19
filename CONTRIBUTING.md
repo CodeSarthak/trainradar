@@ -30,7 +30,7 @@ npm run setup:map
 npm run dev
 ```
 
-The [architecture guide](docs/architecture.md) maps each visible feature to its files. No credentials are needed. Use the sample timetable and local photos. Keep raw imports, generated scenes, browser profiles and any personal settings out of Git.
+The [architecture guide](docs/architecture.md) maps each visible feature to its files. To build the Android app, follow the [Android guide](docs/android.md). No credentials are needed. Use the sample timetable and local photos. Keep raw imports, generated scenes, browser profiles and any personal settings out of Git.
 
 - Keep changes focused. For a new behaviour, include a test that demonstrates it. Preserve the project’s two-space TypeScript style, single quotes and explicit types at module boundaries.
 - Keep time calculations in [time.ts](src/core/time.ts). A train number alone does not identify an overnight run. Use the origin day as well.

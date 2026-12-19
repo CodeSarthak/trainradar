@@ -33,6 +33,7 @@ import { linkKey } from '../core/link'
 import { type LoadPhase } from '../core/transfer'
 import { prioritizeRoute } from '../core/startup'
 import { useAppearance, useStored } from './preferences'
+import { escapeAction } from './escape'
 
 export type Page =
   | { kind: 'explore' }
@@ -207,6 +208,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     station: Boolean(station),
     mystery: mystery.active,
     passport: passport.active,
+    safeTop: size.safeTop,
   })
   useEffect(
     () => () => {
@@ -372,7 +374,10 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     const points = list.map((r) => r.position)
     const [w, h] = [
       Math.max(140, size.width - (small ? 154 : 570)),
-      Math.max(120, size.height - (small ? sheetInset(size.height, 'half') + 181 : 220)),
+      Math.max(
+        120,
+        size.height - (small ? sheetInset(size.height, 'half') + 181 + size.safeTop : 220),
+      ),
     ]
     const center = question.area?.me ? location : question.area?.center
     const west = Math.min(...points.map((p) => p[0])),
@@ -821,15 +826,19 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
         event.target instanceof HTMLSelectElement ||
         event.target instanceof HTMLTextAreaElement
       if (event.key === 'Escape') {
-        if (fullscreen) {
-          setFullscreen(false)
-          return
-        }
-        if (!menu && !three && snap === 'full' && small && page.kind !== 'search') {
-          setSnap('half')
-          return
-        }
-        if (menu || placing || page.kind !== 'explore' || three) back()
+        const action = escapeAction({
+          fullscreen,
+          menu: !!menu,
+          placing,
+          three,
+          fullSheet: small && snap === 'full',
+          page: page.kind,
+        })
+        // The Android back button sends its own Escape and reads whether it was used.
+        if (action && !event.isTrusted) event.preventDefault()
+        if (action === 'fullscreen') setFullscreen(false)
+        else if (action === 'collapse') setSnap('half')
+        else if (action === 'back') back()
         return
       }
       if (

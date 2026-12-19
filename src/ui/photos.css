@@ -127,7 +127,7 @@
 .dialog.photograph.surface,
 .mobile .dialog.photograph.surface {
   margin: auto;
-  width: min(900px, calc(100vw - 2 * var(--gap)));
+  width: min(900px, calc(100vw - 2 * var(--gap) - var(--safe-left) - var(--safe-right)));
   max-height: calc(100dvh - 2 * var(--gap));
   inset: 0;
   border-radius: 24px;

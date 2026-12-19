@@ -64,3 +64,11 @@ test('unrecognised ride parameters use the camera and lighting defaults', () => 
   }
   assert.equal(readRideOptions(new URLSearchParams('km=0'), false).km, 0)
 })
+
+test('iOS shares the public website URL', () => {
+  const local = new URL('capacitor://trainradar.co.in/')
+  assert.equal(
+    journeyLink(local, state).href,
+    journeyLink(new URL('https://trainradar.co.in/'), state).href,
+  )
+})
