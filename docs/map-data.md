@@ -24,6 +24,10 @@ If the checksum changes, stop and compare the upstream releases. A maintainer ca
 
 All files above are ignored. [Natural Earth land](../public/data/land.geojson) and the coarse search index in `regions.bin` are separate. The search index is used only to answer questions about an area.
 
+## Android builds
+
+A debug APK from `npm run app:android` contains the national outline. Sharing a build needs the same non-commercial terms. See the [Android guide](android.md).
+
 ## Rebuilding at source
 
 For a new map release, keep raw extracts in a scratch folder outside Git. [basemap.py](../scripts/basemap.py) lists the exact Survey of India and Natural Earth inputs. It checks the inclusion of representative places and prevents adjacent borders from redrawing the perimeter.

@@ -83,6 +83,15 @@ svg {
   fill: none;
   flex: none;
 }
+/* Scrolled content must not show through behind the status bar. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  background: var(--paper);
+  z-index: 2;
+}
 header,
 main {
   max-width: 1500px;
@@ -94,6 +103,7 @@ header {
   align-items: center;
   justify-content: space-between;
   padding-block: 22px;
+  padding-top: calc(22px + env(safe-area-inset-top));
 }
 header img {
   display: block;
@@ -214,7 +224,7 @@ h1 {
 .toolbar {
   display: flex;
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top);
   background: var(--paper);
   padding: 26px 0 24px;
   align-items: center;
@@ -551,6 +561,7 @@ dialog::backdrop {
   }
   header {
     padding-block: 16px;
+    padding-top: calc(16px + env(safe-area-inset-top));
   }
   .map-link {
     padding-inline: 12px;
