@@ -1,5 +1,5 @@
-// The Android app only. main.tsx loads this when Capacitor runs natively, so
-// the website never downloads it. It adds what Android WebView is missing.
+// Native apps only. main.tsx loads this when Capacitor runs natively, so
+// the website never downloads it. It adds what the WebView is missing.
 import type { ShareOptions } from '@capacitor/share'
 
 type Plugins = {
@@ -83,6 +83,23 @@ export function saveBlobLink(
     })
 }
 
+// iOS drops a new window for an app page: nothing can open capacitor://.
+// Photo pages have their own way back to the map, so they load in place.
+// Text files do not, so they open from the website in the browser.
+export function openAppLink(
+  event: Pick<Event, 'target' | 'preventDefault'>,
+  app: string,
+  load: (url: string) => void,
+  open: (url: string) => void,
+): void {
+  const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[target=_blank]')
+  if (!link?.href.startsWith(`${app}/`)) return
+  event.preventDefault()
+  const path = link.href.slice(app.length)
+  if (path.startsWith('/photos/')) load(link.href)
+  else open(`https://trainradar.co.in${path}`)
+}
+
 // A popover sits above a modal dialog, and inside it stays readable aloud.
 function notice(message: string): void {
   const note = document.createElement('div')
@@ -105,12 +122,13 @@ export function pressBack(target: EventTarget, minimize: () => void): void {
 }
 
 export async function startNative(): Promise<void> {
-  const [{ registerPlugin }, { App }, { Share }, { Filesystem, Directory }] = await Promise.all([
-    import('@capacitor/core'),
-    import('@capacitor/app'),
-    import('@capacitor/share'),
-    import('@capacitor/filesystem'),
-  ])
+  const [{ Capacitor, registerPlugin }, { App }, { Share }, { Filesystem, Directory }] =
+    await Promise.all([
+      import('@capacitor/core'),
+      import('@capacitor/app'),
+      import('@capacitor/share'),
+      import('@capacitor/filesystem'),
+    ])
   const web = webShare({
     write: (path, data) =>
       Filesystem.writeFile({ path, data, directory: Directory.Cache, recursive: true }),
@@ -129,5 +147,15 @@ export async function startNative(): Promise<void> {
       notice('Couldn’t save the image. Please try again.')
     })
   })
-  await App.addListener('backButton', () => pressBack(window, () => void App.minimizeApp()))
+  if (Capacitor.getPlatform() === 'ios')
+    document.addEventListener('click', (event) => {
+      openAppLink(
+        event,
+        `${location.protocol}//${location.host}`,
+        (url) => location.assign(url),
+        (url) => window.open(url, '_blank'),
+      )
+    })
+  if (Capacitor.getPlatform() === 'android')
+    await App.addListener('backButton', () => pressBack(window, () => void App.minimizeApp()))
 }

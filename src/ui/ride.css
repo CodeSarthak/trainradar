@@ -1,7 +1,7 @@
 .ride-top,
 .ride .immersive {
   position: absolute;
-  top: var(--gap);
+  top: calc(var(--gap) + var(--safe-top));
 }
 .ride-top {
   left: var(--gap);

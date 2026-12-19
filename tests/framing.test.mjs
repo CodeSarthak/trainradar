@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { phoneOverview, sheetInset } from '../src/core/framing.ts'
+import { phoneOverview, sheetInset, widePadding } from '../src/core/framing.ts'
 const boundary = JSON.parse(
   readFileSync(new URL('../public/data/india.geojson', import.meta.url)),
 ).coordinates.flat(2)
@@ -46,4 +46,16 @@ test('the phone camera reserves the space occupied by the active sheet', () => {
   assert.equal(sheetInset(280, 'full', { safeTop: 59 }), 240)
   assert.equal(sheetInset(844, 'full', { three: true, train: true }), 187)
   assert.equal(sheetInset(844, 'half', { three: true, fullscreen: true }), 0)
+})
+
+test('the wide map frame clears the screen edges', () => {
+  const none = { left: 0, right: 0, bottom: 0 }
+  assert.deepEqual(widePadding(1440, true, none), { left: 398, right: 24, top: 10, bottom: 42 })
+  assert.deepEqual(widePadding(874, true, { left: 62, right: 62, bottom: 20 }), {
+    left: 424,
+    right: 86,
+    top: 10,
+    bottom: 62,
+  })
+  assert.equal(widePadding(874, false, { left: 62, right: 62, bottom: 20 }).left, 0)
 })

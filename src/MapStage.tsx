@@ -1,6 +1,6 @@
 import type * as GeoJSON from 'geojson'
 import type { Map as GLMap, GeoJSONSource } from 'maplibre-gl'
-import { phoneOverview } from './core/framing'
+import { phoneOverview, widePadding, type Edges } from './core/framing'
 import { readBundle } from './core/catalog'
 import { decodeShape, type Outlines } from './core/outline'
 import { useEffect, useRef, useState, type RefObject } from 'react'
@@ -48,6 +48,7 @@ export type MapProps = {
   small: boolean
   inset: number
   safeTop: number
+  safe: Edges
   clock: ClockState
   follow: boolean
   three: boolean
@@ -78,18 +79,18 @@ function padding(p: MapProps) {
       bottom: p.fullscreen ? 0 : compact ? 102 : p.small ? 176 : 154,
     }
   }
-  const width = innerWidth > 1050 ? 382 : innerWidth > 855 ? 346 : 316
   // Keep both ends of a route and the selected train away from the row of
   // location controls on the right, including when the panel changes height.
   const fitted =
     p.target.kind === 'route' ||
     p.target.kind === 'passport' ||
     (p.target.kind === 'point' && p.target.results)
+  if (!p.small) return widePadding(innerWidth, !p.fullscreen, p.safe)
   return {
-    left: p.small || p.fullscreen ? 0 : Math.min(width + 16, innerWidth * 0.48),
-    right: p.small ? (fitted ? 51 : 0) : 24,
-    top: p.small ? 56 + p.safeTop : 10,
-    bottom: p.small ? Math.min(p.inset + 14, innerHeight * 0.51) : 42,
+    left: 0,
+    right: fitted ? 51 : 0,
+    top: 56 + p.safeTop,
+    bottom: Math.min(p.inset + 14, innerHeight * 0.51),
   }
 }
 function initial(p: MapProps) {

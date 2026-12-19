@@ -209,6 +209,7 @@ export function App({
           tracks={tracks}
           small={a.small}
           safeTop={a.size.safeTop}
+          safe={a.size.safe}
           inset={a.mobileInset}
           clock={a.clock}
           follow={a.follow}

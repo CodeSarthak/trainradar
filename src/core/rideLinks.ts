@@ -49,11 +49,19 @@ type JourneyLink = {
   live: boolean
 }
 
+export function publicOrigin(
+  location: Pick<URL, 'origin'> & Partial<Pick<URL, 'protocol'>>,
+): string {
+  return location.protocol === 'capacitor:' || location.origin === 'capacitor://trainradar.co.in'
+    ? 'https://trainradar.co.in'
+    : location.origin
+}
+
 // Start with a clean URL. A pin, browser location or private search should
 // never travel with a station, train or scenic ride link.
 export function journeyLink(location: Pick<URL, 'origin' | 'pathname'>, state: JourneyLink) {
   const { adventure, selected, station, angle, mode, three, rightWindow, live } = state
-  const url = new URL(location.pathname, location.origin)
+  const url = new URL(location.pathname, publicOrigin(location))
   const params = url.searchParams
   if (adventure) {
     params.set('ride', adventure.slug)

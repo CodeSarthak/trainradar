@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fileName, webShare, saveFile, saveBlobLink, pressBack } from '../src/native.ts'
+import { readFile } from 'node:fs/promises'
+import {
+  fileName,
+  webShare,
+  saveFile,
+  saveBlobLink,
+  pressBack,
+  openAppLink,
+} from '../src/native.ts'
 import { escapeAction } from '../src/ui/escape.ts'
 
 function fake(fail) {
@@ -136,4 +144,43 @@ test('back closes in order and minimizes only when nothing is open', () => {
   assert.equal(minimized, 0)
   pressBack(target, () => minimized++)
   assert.equal(minimized, 1)
+})
+
+test('iOS opens new-window app links where they have a way back', () => {
+  const app = 'capacitor://trainradar.co.in'
+  const click = (href) => {
+    const calls = []
+    openAppLink(
+      {
+        target: { closest: () => ({ href }) },
+        preventDefault: () => calls.push('prevented'),
+      },
+      app,
+      (url) => calls.push(['load', url]),
+      (url) => calls.push(['open', url]),
+    )
+    return calls
+  }
+  assert.deepEqual(click(`${app}/photos/credits.html#a`), [
+    'prevented',
+    ['load', `${app}/photos/credits.html#a`],
+  ])
+  assert.deepEqual(click(`${app}/terrain-credits.txt`), [
+    'prevented',
+    ['open', 'https://trainradar.co.in/terrain-credits.txt'],
+  ])
+  assert.deepEqual(click('https://www.openstreetmap.org/'), [])
+})
+
+test('wide layouts clear the iPad status bar', async () => {
+  for (const [file, selector] of [
+    ['design', '.data-stage.surface {'],
+    ['ui/controls', '\n.map-top {'],
+    ['ui/explorer', '.surface.panel {'],
+    ['ui/ride', '.ride .immersive {\n  position'],
+  ]) {
+    const css = await readFile(new URL(`../src/${file}.css`, import.meta.url), 'utf8')
+    const rule = css.slice(css.indexOf(selector)).split('}')[0]
+    assert.match(rule, /top: calc\(var\(--gap\) \+ var\(--safe-top\)\)/, file)
+  }
 })
