@@ -184,3 +184,17 @@ test('wide layouts clear the iPad status bar', async () => {
     assert.match(rule, /top: calc\(var\(--gap\) \+ var\(--safe-top\)\)/, file)
   }
 })
+
+test('short landscape dialogs stay clear of the screen edges', async () => {
+  for (const [file, rule] of [
+    [
+      '../public/gallery.css',
+      /padding: 0 env\(safe-area-inset-right\) 0 env\(safe-area-inset-left\)/,
+    ],
+    ['../public/gallery.css', /top: calc\(12px \+ env\(safe-area-inset-top\)\)/],
+    ['../src/ui/mystery.css', /\(100dvh - 160px\) \* 16 \/ 9/],
+  ]) {
+    const css = await readFile(new URL(file, import.meta.url), 'utf8')
+    assert.match(css.slice(css.indexOf('@media (max-height: 510px)')), rule, file)
+  }
+})

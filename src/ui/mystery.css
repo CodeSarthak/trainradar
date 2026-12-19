@@ -138,6 +138,17 @@
   max-height: calc(100dvh - 2 * var(--gap));
   border-radius: 21px;
 }
+/* A phone in landscape is short: keep the zoom buttons above the home indicator. */
+@media (max-height: 510px) {
+  .dialog.clue.surface,
+  .mobile .dialog.clue.surface {
+    width: min(
+      (100dvh - 160px) * 16 / 9,
+      100vw - 2 * var(--gap) - var(--safe-left) - var(--safe-right)
+    );
+    max-height: calc(100dvh - 2 * var(--gap) - var(--safe-bottom));
+  }
+}
 .dialog.clue::backdrop {
   background: #021022bb;
   backdrop-filter: blur(10px);
