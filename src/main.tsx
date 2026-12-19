@@ -53,18 +53,29 @@ function showMap() {
       </Recovery>,
     )
 }
-void boot(
-  (next, key) => {
-    phase = next
-    priority = key
-    showMap()
-  },
-  (value) => {
-    percent = value
-    showMap()
-  },
-).catch((error) => {
-  console.error(error)
-  root.render(<LoadError />)
-})
-visitMetrics()
+// The Android shell injects this global before the page's scripts run.
+const app = (window as { Capacitor?: { isNativePlatform(): boolean } }).Capacitor
+const native = !!app?.isNativePlatform()
+// Sharing must exist before the first render reads navigator.share.
+const ready = native
+  ? import('./native').then((m) => m.startNative()).catch(console.error)
+  : Promise.resolve()
+void ready
+  .then(() =>
+    boot(
+      (next, key) => {
+        phase = next
+        priority = key
+        showMap()
+      },
+      (value) => {
+        percent = value
+        showMap()
+      },
+    ),
+  )
+  .catch((error) => {
+    console.error(error)
+    root.render(<LoadError />)
+  })
+if (!native) visitMetrics()

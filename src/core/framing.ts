@@ -35,12 +35,13 @@ export function sheetInset(
     station?: boolean
     mystery?: boolean
     passport?: boolean
+    safeTop?: number
   } = {},
 ) {
   if (panel.fullscreen) return 0
   if (panel.three) return Math.min(187, height * 0.28)
   if (snap === 'mini') return panel.train ? 110 : 94
-  if (snap === 'full') return Math.max(240, height - 80)
+  if (snap === 'full') return Math.max(240, height - 80 - (panel.safeTop ?? 0))
   if (panel.mystery || panel.passport) return Math.min(414, Math.round(height * 0.49))
   if (panel.train) return Math.min(346, Math.round(height * 0.46))
   if (panel.station) return Math.min(354, height * 0.48)
