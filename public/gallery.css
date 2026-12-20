@@ -661,6 +661,7 @@ dialog::backdrop {
     width: 100vw;
     border-radius: 0;
     max-height: 100dvh;
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
   .lightbox {
     display: grid;
@@ -670,11 +671,13 @@ dialog::backdrop {
     height: 100dvh;
   }
   .controls {
+    top: calc(12px + env(safe-area-inset-top));
     right: calc(39% + 12px);
   }
   .description {
     max-height: 100dvh;
     overflow: auto;
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
   }
 }
 @media (prefers-reduced-motion: reduce) {
