@@ -21,6 +21,7 @@ export type EventLine = {
   listed?: boolean
   actual?: boolean
   cancelled?: boolean
+  plannedCancellation?: boolean
   advisory?: 'Diverted' | 'On hold' | 'Changed'
   extra?: boolean
 }
@@ -162,6 +163,7 @@ export function stationEvents(
         at,
         scheduled: at,
         cancelled,
+        plannedCancellation: fix.plannedCancellation,
         advisory: cancelled
           ? undefined
           : fix.held

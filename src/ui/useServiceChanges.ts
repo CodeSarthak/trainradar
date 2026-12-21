@@ -7,6 +7,7 @@ import {
 } from '../core/serviceChanges'
 import { readArrivals, applyArrivals } from '../core/arrivals'
 import { combineReports, readNetwork, type MapReports } from '../core/networkReports'
+import { applyServiceCalendar } from '../core/serviceCalendar'
 import { request } from '../core/reports'
 import type { Fixes } from '../core/motion'
 import { MIN } from '../core/time'
@@ -93,10 +94,11 @@ export function useServiceChanges(
     () => currentCancellations(live ? bulletin : undefined, now),
     [live, bulletin, minute],
   )
-  const fixes = useMemo(
-    () => (live ? applyArrivals(applyChanges(matched, bulletin, now), arrivals) : local),
-    [live, matched, bulletin, minute, local, arrivals],
-  )
+  const fixes = useMemo(() => {
+    if (!live) return local
+    const fixes = applyArrivals(applyChanges(matched, bulletin, now), arrivals)
+    return complete ? applyServiceCalendar(fixes, bulletin, now) : fixes
+  }, [live, complete, matched, bulletin, minute, local, arrivals])
   return {
     fixes,
     cancellations,

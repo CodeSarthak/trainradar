@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { load } from './data.mjs'
 import { numbered, point } from '../src/core/catalog.ts'
-import { route, km, along } from '../src/core/geometry.ts'
+import { route, km, along, nearestOn } from '../src/core/geometry.ts'
 import { applyArrivals, readArrivals } from '../src/core/arrivals.ts'
 import { combineReports, readNetwork } from '../src/core/networkReports.ts'
 import { readReport, supersedes } from '../src/core/reports.ts'
 import { applyChanges, readChanges } from '../src/core/serviceChanges.ts'
 import { active, distanceCovered, run, runId, recentEvent } from '../src/core/motion.ts'
+import { applyServiceCalendar } from '../src/core/serviceCalendar.ts'
+import { stationEvents } from '../src/core/board.ts'
 import { board } from '../src/core/explore.ts'
 import { dayString, MIN, start, today } from '../src/core/time.ts'
 
@@ -259,4 +261,132 @@ test('an actual terminal arrival remains distinct from the status clock', () => 
   assert.throws(() =>
     readReport({ ...raw, partiallyCancelled: true }, train, day, checked + 10 * MIN),
   )
+})
+
+test('a late overnight train can be just short of its reported passing station on the same track', () => {
+  const train = numbered.get('19306')
+  const i = train.stops.findIndex(([s]) => s === 'CNB')
+  const leg = route(train).legs[i]
+  const from = nearestOn(leg, point('BNAR')).at
+  const atSignal = along(leg, from - 1.9)
+  const { time, read } = observation(
+    train.num,
+    1142,
+    1,
+    223,
+    'BNAR',
+    1577,
+    'ORAI',
+    1528.1,
+    atSignal,
+  )
+  const fix = read()
+  assert.equal(fix?.eventIndex, i)
+  assert.equal(fix.day, day - 1)
+  assert.equal(fix.eventStamp, undefined)
+  const pin = run(train, day - 1, time, fix)
+  assert.ok(km(pin.position, atSignal) < 0.1)
+  assert.ok(distanceCovered(run(train, day - 1, time)) - distanceCovered(pin) > 200)
+  const [x, y] = along(leg, from - 3)
+  for (const patch of [
+    { 3: y, 4: x },
+    { 3: atSignal[1] + 0.05 },
+    { 7: 0 },
+    { 8: 0 },
+    { 11: 'VGLJ' },
+    { 6: 110 },
+    { 2: 0 },
+  ])
+    assert.equal(read(patch), undefined, JSON.stringify(patch))
+  assert.equal(read({}, 31), undefined)
+})
+
+test('winter service reductions use the IST origin day and expire on the stated end date', () => {
+  const get = (num, date) => {
+    const d = today(Date.parse(date))
+    return applyServiceCalendar({}, undefined, start(d))[num + '@' + d]
+  }
+  for (const [n, dates, normal] of [
+    [
+      '15079',
+      ['2026-12-16', '2026-12-18', '2026-12-20', '2026-12-21', '2027-02-14'],
+      ['2026-12-14', '2026-12-22', '2027-02-15'],
+    ],
+    ['15080', ['2026-12-21'], ['2026-12-19']],
+    ['15033', ['2026-12-15', '2027-02-10'], ['2026-12-14', '2027-02-15']],
+    ['15034', ['2026-12-21'], ['2026-12-18']],
+    ['15073', ['2026-12-17'], ['2026-12-22']],
+    ['15074', ['2026-12-16'], ['2026-12-18']],
+    ['15075', ['2026-12-20'], ['2026-12-21']],
+    ['15076', ['2026-12-15', '2027-02-13'], ['2026-12-17']],
+  ]) {
+    for (const date of dates) {
+      const fix = get(n, date)
+      assert.ok(fix?.cancelled && fix.plannedCancellation, n + ' ' + date)
+      assert.equal(fix.eventStamp, undefined)
+    }
+    for (const date of normal) assert.equal(get(n, date), undefined, n + ' ' + date)
+  }
+  const original = {}
+  assert.equal(applyServiceCalendar(original, undefined, Date.parse('2027-12-21')), original)
+  assert.equal(applyServiceCalendar(original, undefined, Date.parse('2025-12-21')), original)
+})
+test('planned cancellations leave a board entry, while dated reports take precedence', () => {
+  const t = numbered.get('15079'),
+    id = runId(t, day),
+    now = at(1136)
+  const plans = applyServiceCalendar({}, undefined, now)
+  assert.ok(active(now, {}).some((r) => r.id === id))
+  assert.ok(!active(now, plans).some((r) => r.id === id))
+  assert.equal(run(t, day, now, plans[id]).phase, 'cancelled')
+  assert.equal(
+    stationEvents('PPTA', at(910), plans, 'depart').find((r) => r.num === t.num)
+      ?.plannedCancellation,
+    true,
+  )
+  const feed = (status) =>
+    readChanges(
+      {
+        data: {
+          summary: { updatedAt: iso(now) },
+          trains: [
+            {
+              trainNumber: t.num,
+              startDate: dayString(day),
+              sourceStationCode: 'PPTA',
+              destinationStationCode: 'GKP',
+              lastUpdatedAt: iso(now - MIN),
+              status,
+              primaryType: status.toUpperCase(),
+            },
+          ],
+        },
+      },
+      now,
+    )
+  assert.equal(applyServiceCalendar({}, feed('reinstated'), now)[id], undefined)
+  const canceled = feed('cancelled')
+  const entry = applyServiceCalendar(applyChanges({}, canceled, now), canceled, now)[id]
+  assert.ok(entry.cancelled && !entry.plannedCancellation)
+  const estimate = {
+    number: t.num,
+    day,
+    times: t.times,
+    eta: true,
+    calls: [],
+    cancelled: false,
+    stamp: now,
+    checked: now,
+    station: '',
+  }
+  assert.ok(applyServiceCalendar({ [id]: estimate }, undefined, now)[id].plannedCancellation)
+  for (const extra of [
+    { network: true },
+    { eventStamp: now },
+    { completed: true },
+    { calls: [{ departed: true }] },
+  ]) {
+    const live = { ...estimate, ...extra }
+    assert.equal(applyServiceCalendar({ [id]: live }, undefined, now)[id], live)
+  }
 })
