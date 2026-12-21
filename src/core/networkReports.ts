@@ -19,20 +19,41 @@ type Match = { index: number; km: number; error: number }
 // The provider can give an intermediate signal box instead of a booked
 // stop. Use the clock and along-route kilometres to disambiguate crossings,
 // then project onto the local rail geometry. Never draw raw coordinates.
-function locate(t: Train, p: Point, booked: number, station: string, fromKm: number, toKm: number) {
+function locate(
+  t: Train,
+  p: Point,
+  booked: number,
+  station: string,
+  next: string,
+  fromKm: number,
+  toKm: number,
+) {
   const trip = route(t)
   const named = t.stops.some(([code]) => code === station)
   let best: Match | undefined
   for (let i = 0; i < trip.legs.length; i++) {
     const leg = trip.legs[i]
-    if (!leg.match || !leg.total || booked < t.stops[i][1] - 60 || booked > t.stops[i + 1][2] + 60)
-      continue
+    if (!leg.match || !leg.total || booked < t.stops[i][1] - 60) continue
+    const late = booked > t.stops[i + 1][2] + 60
+    if (late && (station !== t.stops[i][0] || next !== t.stops[i + 1][0])) continue
     if (named && t.stops[i][0] !== station && t.stops[i + 1][0] !== station) continue
     const { at, distance } = nearestOn(leg, p)
     if (distance > 1.2) continue
     const position = trip.starts[i] + at
     const tolerance = Math.max(12, fromKm * 0.06)
-    if (position < fromKm - tolerance || position > Math.max(fromKm, toKm) + tolerance) continue
+    if (position < fromKm - tolerance || position > toKm + tolerance) continue
+    // Delay can describe the previous departure. A long section may take
+    // hours more than scheduled. Accept a late point only if both named
+    // stops, both rail distances and the fitted travel clock agree.
+    if (late) {
+      if (
+        Math.abs(trip.starts[i] - fromKm) > tolerance ||
+        Math.abs(trip.starts[i + 1] - toKm) > Math.max(12, toKm * 0.06)
+      )
+        continue
+      const elapsed = passingMinute(t, i, at, t.times) - t.times[2 * i + 1]
+      if (Math.abs(booked - t.stops[i][2] - elapsed) > 10) continue
+    }
     // Near a station prefer its outgoing section. Never switch tracks at
     // a nearby parallel line without corroborating route progress.
     const end = t.stops[i + 1][0] === station
@@ -78,9 +99,8 @@ function mapFix(row: unknown[], stamp: number, issued: number, now: number): Fix
   if (!t || t.external || t.regional || !enabled(t, day)) return
   const minute = sinceStart(day, Math.min(now, stamp))
   const booked = minute - delay
-  if (minute < t.stops[0][2] - 2 || booked < t.stops[0][2] - 30 || booked > t.stops.at(-1)![1] + 60)
-    return
-  const match = locate(t, [lng, lat], booked, station, fromKm, toKm)
+  if (minute < t.stops[0][2] - 2 || booked < t.stops[0][2] - 30) return
+  const match = locate(t, [lng, lat], booked, station, next, fromKm, toKm)
   if (!match) return
   const { index: i, km } = match
   const trip = route(t)

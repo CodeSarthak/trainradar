@@ -330,3 +330,49 @@ test('only an aligned earlier departure can inform a long section beyond the fre
   for (const values of [{ 7: 0 }, { 8: 0 }, { 6: 130 }, { 11: 'MAS' }, { 3: lat, 4: lng }])
     assert(!report(45, values))
 })
+
+test('a delayed long section needs a matching stop pair, rail distances and fitted clock', () => {
+  for (const [number, time] of [
+    ['12261', '19:33'],
+    ['12201', '23:59'],
+  ]) {
+    const train = numbered.get(number)
+    const when = Date.parse('2026-12-18T' + time + ':00+05:30')
+    const day = today(when) - (number === '12261' ? 1 : 0)
+    const expected = run(train, day, when)
+    const {
+      index: i,
+      position: [lon, lat],
+    } = expected
+    const { starts } = route(train)
+    const delay = Math.round(train.times[2 * i + 1] - train.stops[i][2])
+    const message = [
+      number,
+      1,
+      today(when) - day,
+      lat,
+      lon,
+      0,
+      delay,
+      1,
+      1,
+      train.stops[i][0],
+      starts[i],
+      train.stops[i + 1][0],
+      starts[i + 1],
+      0,
+    ]
+    const read = (extra = {}) =>
+      readNetwork(batch([Object.assign([...message], extra)], [when], when), when).fixes[
+        expected.id
+      ]
+    const f = read()
+    assert(f?.network && f.eventIndex === i)
+    assert(km(expected.position, run(train, day, when, f).position) < 0.01)
+    if (expected.mins - delay > train.stops[i + 1][2] + 60) {
+      assert(!read({ 11: 'NDLS' }))
+      assert(!read({ 12: starts[i + 1] + 500 }))
+      assert(!read({ 6: delay - 45 }))
+    }
+  }
+})
