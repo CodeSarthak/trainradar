@@ -33,6 +33,7 @@ export type Fix = {
   station: string
   delay?: number
   eta: boolean
+  completed?: boolean
   cancelled: boolean
   calls: Call[]
   times: Float64Array
@@ -138,6 +139,7 @@ export const timesFor = (t: Train, f?: Fix) => f?.times ?? t.times
 export function serving(fix: Fix | undefined, index: number, segment = false) {
   if (!fix) return true
   if (fix.cancelled || fix.changedRoute || fix.held) return false
+  if (fix.completed && !fix.calls.at(-1)?.arrived) return false
   if (fix.first !== undefined && index < fix.first) return false
   if (fix.last !== undefined && (segment ? index >= fix.last : index > fix.last)) return false
   return segment || !fix.calls[index]?.skipped
@@ -263,12 +265,18 @@ export function run(t: Train, day: number, ts: number, fix?: Fix): Run {
   // A shared date can fall outside the inferred calendar. Keep the itinerary
   // at the origin for framing without inventing a position or cancellation.
   const unlisted = !fix && (t.external || !enabled(t, day))
-  const i = unlisted || fix?.cancelled || fix?.changedRoute || fix?.held ? first : lo,
+  const i =
+      unlisted || fix?.cancelled || fix?.changedRoute || fix?.held
+        ? first
+        : fix?.completed
+          ? last - 1
+          : lo,
     l = leg(s[i][0], s[i + 1][0])
   let phase: Phase
   if (unlisted) phase = 'unlisted'
   else if (fix?.cancelled) phase = 'cancelled'
   else if (fix?.changedRoute) phase = 'changed'
+  else if (fix?.completed) phase = 'arrived'
   else if (fix?.held || mins < times[first * 2 + 1]) phase = 'waiting'
   else if (mins >= times[last * 2]) phase = 'arrived'
   else phase = mins < times[2 * i + 1] ? 'stopped' : 'running'
@@ -318,7 +326,7 @@ export function onMap(
     const f = fixes?.[runId(t, day)]
     if (!enabled(t, day) && !f) continue
     const times = timesFor(t, f)
-    if (f?.cancelled || f?.changedRoute || f?.held) continue
+    if (f?.cancelled || f?.completed || f?.changedRoute || f?.held) continue
     if (m >= times[(f?.first ?? 0) * 2 + 1] && m < times[f?.last === undefined ? last : f.last * 2])
       callback(t, day, f)
   }
@@ -341,7 +349,13 @@ export function closestDay(t: Train, ts: number, fixes: Fixes = {}) {
   for (let delta = 0; delta <= 8; delta++) {
     const day = base + delta,
       f = fixes[runId(t, day)]
-    if (enabled(t, day) && !f?.cancelled && start(day) + timesFor(t, f)[1] * MIN >= ts) return day
+    if (
+      enabled(t, day) &&
+      !f?.cancelled &&
+      !f?.completed &&
+      start(day) + timesFor(t, f)[1] * MIN >= ts
+    )
+      return day
   }
   return base
 }

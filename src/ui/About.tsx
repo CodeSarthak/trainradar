@@ -73,13 +73,14 @@ export function About() {
       </div>
       <h3>How the map works</h3>
       <p>
-        Opening the map checks for service changes and recent positions via{' '}
+        Opening the map checks service changes, positions and completed journeys via{' '}
         <Link to="https://loko.devh.in/docs">Loko</Link>. We match them to the train’s date and
         route, then use the timetable and past journeys to estimate movement. Open Network updates
         to refresh. When train icons overlap, a small dot and line show where each train is
         estimated to be. A dotted route means we couldn’t match that section to a track. Between
         distant stops, a departure up to 90 minutes old can inform a projection if its clock and
-        route agree. We count reports from the last 30 minutes as recent.
+        route agree. We count reports from the last 30 minutes as recent. A confirmed arrival can
+        remove a train even if its exact arrival time is missing.
       </p>
       <p>
         Selecting an eligible train checks its running status. Use refresh for another check. A tick

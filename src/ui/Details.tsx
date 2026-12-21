@@ -140,7 +140,8 @@ function Journey({ r }: { r: Run }) {
   const failure = a.fail?.id === r.id ? a.fail : undefined
   // A late train may still be running after its projected arrival. A manual
   // check is available for that dated run without polling other services.
-  const justFinished = finish && arrival === undefined && r.mins - event <= 12 * 60
+  const justFinished =
+    finish && !r.fix?.completed && arrival === undefined && r.mins - event <= 12 * 60
   const liveButton =
     a.routeReady &&
     a.clock.live &&
@@ -251,10 +252,12 @@ function Journey({ r }: { r: Run }) {
             </span>
           </button>
           <button onClick={() => a.seeStop(code)} className="next-stop">
-            <small>{stopLabel(r, arrival !== undefined)}</small>
+            <small>{stopLabel(r, !!r.fix?.completed || arrival !== undefined)}</small>
             <b>{name(code)}</b>
             <span>
-              {atStop && unconfirmed ? (
+              {r.fix?.completed && arrival === undefined ? (
+                'Time unavailable'
+              ) : atStop && unconfirmed ? (
                 'Departure unconfirmed'
               ) : (
                 <>
@@ -353,17 +356,19 @@ function Journey({ r }: { r: Run }) {
                 ? 'Cancellation update'
                 : r.fix.changedRoute
                   ? 'Route update'
-                  : r.fix.network
-                    ? fresh(r.fix, a.now)
-                      ? 'Map estimate'
-                      : 'Projected since'
-                    : r.fix.held
-                      ? 'Awaiting departure'
-                      : report
-                        ? 'Reported'
-                        : r.fix.eventStamp !== undefined
-                          ? 'Projected since'
-                          : 'Forecast update'}
+                  : r.fix.completed && !r.fix.eventStamp
+                    ? 'Arrival update'
+                    : r.fix.network
+                      ? fresh(r.fix, a.now)
+                        ? 'Map estimate'
+                        : 'Projected since'
+                      : r.fix.held
+                        ? 'Awaiting departure'
+                        : report
+                          ? 'Reported'
+                          : r.fix.eventStamp !== undefined
+                            ? 'Projected since'
+                            : 'Forecast update'}
               {r.fix.station && <span> · {name(r.fix.station)}</span>}
               {' · '}
               <time dateTime={new Date(evidenceTime).toISOString()}>
@@ -409,6 +414,7 @@ function clockHeading(r: Run, recent: boolean) {
   if (r.phase === 'cancelled') return 'Cancelled'
   if (r.phase === 'changed') return 'Changed'
   if (r.fix?.held) return 'On hold'
+  if (r.fix?.completed) return 'Arrived'
   return recent ? 'Running' : 'Expected'
 }
 
@@ -447,7 +453,11 @@ function StopTable({ r }: { r: Run }) {
           const i = startRow + index
           const c = r.fix?.calls[i]
           const next = i === nextIndex && (inProgress(r) || r.phase === 'waiting') && !c?.skipped
-          const inactive = c?.skipped || unavailable(r) || r.fix?.held
+          const inactive =
+            c?.skipped ||
+            unavailable(r) ||
+            r.fix?.held ||
+            (r.fix?.completed && !r.fix.calls.at(-1)?.arrived)
           const first = i === 0 || i === r.fix?.first,
             last = i === stops.length - 1 || i === r.fix?.last
           const passed = r.mins >= r.times[2 * i + 1]

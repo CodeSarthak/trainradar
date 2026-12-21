@@ -132,7 +132,7 @@ function runSummary(r: Run, today: number) {
     return (day === today ? 'Today' : dayLabel(day)) + ' · ' + fmt(time)
   }
   if (r.phase === 'arrived')
-    return r.fix?.calls[r.fix.last ?? r.train.stops.length - 1]?.arrived
+    return r.fix?.completed || r.fix?.calls[r.fix.last ?? r.train.stops.length - 1]?.arrived
       ? 'Arrived'
       : 'Past estimated arrival'
   if (r.phase === 'cancelled') return 'Cancelled'

@@ -1,4 +1,5 @@
 import { type Stop, type Train, makeTrain, stations, point, numbered } from './catalog.ts'
+import { completion } from './arrivals.ts'
 import { leg, nearestOn, route, indexAt } from './geometry.ts'
 import {
   expectedDwell,
@@ -33,7 +34,10 @@ const memory = new Map<string, { stamp: number; data: unknown }>()
 let nextSlot = Promise.resolve()
 type Lookup = 'train/live/status' | 'station/live' | 'train/schedule' | 'search/route'
 type Network =
-  'live/map' | 'live/exceptions?limit=1000' | `live/exceptions?limit=1000&page=${number}`
+  | 'live/map'
+  | 'live/trains?status=arrived'
+  | 'live/exceptions?limit=1000'
+  | `live/exceptions?limit=1000&page=${number}`
 
 export function request(path: Lookup, body: Obj): Promise<unknown>
 export function request(path: Network): Promise<unknown>
@@ -51,6 +55,7 @@ export async function request(path: Lookup | Network, body?: Obj) {
     await slot
     const response = await fetch('https://lokox.devh.in/api/v1/' + path, {
       method: body ? 'POST' : 'GET',
+      priority: path === 'live/trains?status=arrived' ? 'low' : 'auto',
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(12_000),
@@ -59,6 +64,10 @@ export async function request(path: Lookup | Network, body?: Obj) {
     })
     if (!response.ok) throw Error('No report')
     const data: unknown = await response.json()
+    // The completion list can span thousands of past runs. Keep only its
+    // validated fixes in the map, never the full response in the lookup cache.
+    // Pending requests are shared and the network refresh has its own cooldown.
+    if (path === 'live/trains?status=arrived') return data
     if (memory.size > 18) memory.delete(memory.keys().next().value!)
     memory.set(key, { stamp: Date.now(), data })
     return data
@@ -176,8 +185,7 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
   )
     throw new RouteMismatch('Route changed')
   const stamp = timestamp(o.lastUpdateIsoDate)
-  if (stamp === undefined || stamp > now + 2 * MIN || now - stamp > 30 * MIN)
-    throw Error('Old report')
+  if (stamp === undefined || stamp > now + 2 * MIN) throw Error('Old report')
   const rows = items(o.days_schedule)
   const codes = rows.map(codeOf)
   const currentCode = text(o.curStn).toUpperCase()
@@ -198,6 +206,28 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
   const statuses = [o.status, o.running_status].map((s) =>
     text(s).toUpperCase().replace(/[ -]/g, '_'),
   )
+  const final = t.stops.at(-1)![0]
+  const ended = statuses.includes('END') || (currentCode === final && statuses.includes('ARRIVED'))
+  const finish =
+    ended &&
+    n &&
+    d &&
+    currentCode === final &&
+    text(o.source_station) === t.stops[0][0] &&
+    text(o.destination_station) === final &&
+    !o.cancelled &&
+    !o.is_cancelled &&
+    !o.partially_cancelled &&
+    !o.partiallyCancelled &&
+    !o.diverted &&
+    statuses.every((s) => !s || s === 'END' || s === 'ARRIVED') &&
+    (!rows.length ||
+      (codes[0] === t.stops[0][0] && codes.at(-1) === final && cur === codes.length - 1))
+      ? completion(t, day, stamp, now)
+      : undefined
+  if (ended && !finish) throw new RouteMismatch('Unconfirmed destination')
+  if (finish && !rows.length) return finish
+  if (!finish && now - stamp > 30 * MIN) throw Error('Old report')
   // A shortened service can still be moving. It is never safe to convert
   // a station exception into a full cancellation.
   const cancelled =
@@ -290,6 +320,7 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
   if (!cancelled && (latest.skipped || calls[0].skipped || calls.at(-1)?.skipped))
     throw new RouteMismatch('Route changed')
   const { times, firstForecast } = fitHistory(t.times, calls)
+  if (finish && !calls.at(-1)?.arrived) return finish
   const eta = !latest.departed && !latest.arrived
   const delayEvent = latest.departed ? 'departure' : latest.arrived ? 'arrival' : undefined
   const time = latest.departed ? latest.departure : latest.arrived ? latest.arrival : undefined
@@ -444,6 +475,7 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
   })
   return {
     stamp,
+    completed: (!cancelled && currentIndex === t.stops.length - 1 && !!latest.arrived) || undefined,
     eventStamp: time === undefined || cancelled ? undefined : start(day) + time * MIN,
     eventIndex: time === undefined || cancelled || lastStop < 0 ? undefined : lastStop,
     station,
@@ -467,10 +499,12 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
 // because a provider only refreshed its cache or returned an ETA.
 export function supersedes(prior: Fix | undefined, next: Fix) {
   if (!prior) return true
-  if (prior.day !== next.day || prior.number !== next.number || next.stamp < prior.stamp)
-    return false
+  if (prior.day !== next.day || prior.number !== next.number) return false
+  if (next.completed && !prior.cancelled && !prior.changedRoute && !prior.completed)
+    return next.stamp >= (prior.eventStamp ?? (prior.held ? prior.stamp : 0))
+  if (next.stamp < prior.stamp) return false
   if (next.cancelled) return true
-  if (prior.cancelled) return false
+  if (prior.cancelled || (prior.completed && !next.completed)) return false
   if (next.changedRoute) return true
   if (prior.changedRoute && (!next.eventStamp || next.eventStamp <= prior.stamp || next.board))
     return false

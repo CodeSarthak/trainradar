@@ -104,6 +104,7 @@ async function features(browser, engine, width) {
   await page.addInitScript(() => {
     const fetch = window.fetch.bind(window)
     window.reportChecks = 0
+    window.arrivalChecks = 0
     window.mapChecks = 0
     window.changeChecks = 0
     window.fetch = (query, ...options) => {
@@ -135,6 +136,29 @@ async function features(browser, engine, width) {
         if (sessionStorage.getItem('stale'))
           data.summary.updatedAt = new Date(Date.now() - 20 * 60000).toISOString()
         return Promise.resolve(Response.json({ success: true, data }))
+      }
+      if (
+        url.pathname.endsWith('/live/trains') &&
+        url.searchParams.get('status') === 'arrived' &&
+        window.syntheticMap
+      ) {
+        window.arrivalChecks++
+        return Promise.resolve(
+          Response.json({
+            runs: [
+              {
+                train_no: '63234',
+                start_date: '2026-12-18',
+                status: 'arrived',
+                cur_stn: 'PNBE',
+                km: 211,
+                departs_at: '2026-12-18T08:45:00+05:30',
+                source_updated_at: '2026-12-18T16:57:00+05:30',
+                ended_at: '2026-12-18T17:27:00+05:30',
+              },
+            ],
+          }),
+        )
       }
       if (url.pathname.endsWith('/live/map') && window.syntheticMap) {
         window.mapChecks++
@@ -410,6 +434,10 @@ async function features(browser, engine, width) {
     assert.equal(await page.locator('.wide-link:has-text("Preview from departure")').count(), 0)
     await page.waitForFunction(() => !window.inkLabels().some((s) => /^11701/.test(s.label)))
     await snap('rescheduled')
+    await open('?train=63234&date=2026-12-18')
+    await visible('.report:has-text("Arrival update")')
+    await visible('.next-stop:has-text("Time unavailable")')
+    assert(await loc('.actions button:has-text("Follow")').isDisabled())
     await open('?train=66586&date=2026-12-18')
     await visible('.notice:has-text("Starts at")')
     await visible('.report:has-text("Map estimate")')
@@ -427,6 +455,9 @@ async function features(browser, engine, width) {
     await visible('.network-coverage summary')
     await click('.network-coverage summary')
     await visible('.changed-service:has-text("15083")')
+    // Wait for the last response before advancing the mocked clock. The
+    // refresh cooldown begins at completion, not when the map first paints.
+    await visible('[aria-label="Refresh network reports"]:has-text("Checked")')
     await snap('updates')
     assert.equal(await page.evaluate(() => window.mapChecks), 1)
     assert.equal(await page.evaluate(() => window.changeChecks), 1)
@@ -436,8 +467,11 @@ async function features(browser, engine, width) {
     )
     assert.equal(await page.evaluate(() => window.mapChecks), 1)
     assert.equal(await page.evaluate(() => window.changeChecks), 1)
+    assert.equal(await page.evaluate(() => window.arrivalChecks), 1)
     await click('[aria-label="Refresh network reports"]')
-    await page.waitForFunction(() => window.mapChecks === 2 && window.changeChecks === 2)
+    await page.waitForFunction(
+      () => window.mapChecks === 2 && window.changeChecks === 2 && window.arrivalChecks === 2,
+    )
     await page.evaluate(() => sessionStorage.setItem('stale', '1'))
     await open('?train=15083&date=2026-12-18')
     await visible('.notice:has-text("changes may be missing")')

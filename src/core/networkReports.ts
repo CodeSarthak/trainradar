@@ -1,4 +1,4 @@
-import { numbered, type Point, type Train } from './catalog.ts'
+import { numbered, point, stations, type Point, type Train } from './catalog.ts'
 import { nearestOn, route } from './geometry.ts'
 import {
   enabled,
@@ -14,7 +14,24 @@ import { MIN, today, sinceStart } from './time.ts'
 
 export type MapReports = { issued: number; fixes: Fixes; received: number }
 
-type Match = { index: number; km: number; error: number }
+type Match = { index: number; km: number; error: number; recovered?: boolean }
+
+// Some pass-through stations use a different kilometre origin from the
+// next booked stop. Only override that conflict with two independently
+// located stations in the right order on one fitted section.
+function stationPair(t: Train, i: number, station: string, next: string, at: number) {
+  const leg = route(t).legs[i]
+  if (!stations[station] || !stations[next] || station === next) return false
+  const from = nearestOn(leg, point(station))
+  const to = nearestOn(leg, point(next))
+  return (
+    from.distance <= 0.65 &&
+    to.distance <= 0.65 &&
+    to.at > from.at + 0.25 &&
+    at >= from.at - 0.65 &&
+    at <= to.at + 0.65
+  )
+}
 
 // The provider can give an intermediate signal box instead of a booked
 // stop. Use the clock and along-route kilometres to disambiguate crossings,
@@ -31,6 +48,7 @@ function locate(
   const trip = route(t)
   const named = t.stops.some(([code]) => code === station)
   let best: Match | undefined
+  let alternative: Match | undefined
   for (let i = 0; i < trip.legs.length; i++) {
     const leg = trip.legs[i]
     if (!leg.match || !leg.total || booked < t.stops[i][1] - 60) continue
@@ -41,7 +59,22 @@ function locate(
     if (distance > 1.2) continue
     const position = trip.starts[i] + at
     const tolerance = Math.max(12, fromKm * 0.06)
-    if (position < fromKm - tolerance || position > toKm + tolerance) continue
+    const conflict = fromKm > toKm || position < fromKm - tolerance || position > toKm + tolerance
+    if (conflict || t.regional) {
+      // Suburban numbers can belong to a different timetable. Require the
+      // ordered pair even when its reported kilometre values look reasonable.
+      if (late || distance > 0.65 || !stationPair(t, i, station, next, at)) continue
+      if (
+        conflict &&
+        (Math.abs(position - fromKm) > Math.max(30, position * 0.25) ||
+          Math.abs(position - toKm) > leg.total + Math.max(30, position * 0.15))
+      )
+        continue
+      if (t.regional && (booked < t.stops[i][1] - 10 || booked > t.stops[i + 1][2] + 10)) continue
+      if (alternative) return
+      alternative = { index: i, km: at, error: distance, recovered: true }
+      continue
+    }
     // Delay can describe the previous departure. A long section may take
     // hours more than scheduled. Accept a late point only if both named
     // stops, both rail distances and the fitted travel clock agree.
@@ -61,7 +94,7 @@ function locate(
     const error = distance + (end ? 0.1 : 0) + Math.abs(position - fromKm) * 0.001
     if (!best || error < best.error) best = { index: i, km: at, error }
   }
-  return best
+  return best ?? alternative
 }
 
 function mapFix(row: unknown[], stamp: number, issued: number, now: number): Fix | undefined {
@@ -88,7 +121,7 @@ function mapFix(row: unknown[], stamp: number, issued: number, now: number): Fix
     typeof next !== 'string' ||
     typeof fromKm !== 'number' ||
     typeof toKm !== 'number' ||
-    !(fromKm >= 0 && fromKm <= 6000 && toKm >= fromKm && toKm <= 6000) ||
+    !(fromKm >= 0 && fromKm <= 6000 && toKm >= 0 && toKm <= 6000) ||
     !Number.isSafeInteger(stamp) ||
     stamp > Math.min(issued, now) + MIN ||
     now - stamp > 90 * MIN
@@ -96,7 +129,7 @@ function mapFix(row: unknown[], stamp: number, issued: number, now: number): Fix
     return
   const t = numbered.get(num)
   const day = today(issued) - offset
-  if (!t || t.external || t.regional || !enabled(t, day)) return
+  if (!t || t.external || !enabled(t, day)) return
   const minute = sinceStart(day, Math.min(now, stamp))
   const booked = minute - delay
   if (minute < t.stops[0][2] - 2 || booked < t.stops[0][2] - 30) return
@@ -114,19 +147,37 @@ function mapFix(row: unknown[], stamp: number, issued: number, now: number): Fix
   // a matching booked departure. An arbitrary stale position cannot qualify.
   if (
     now - stamp > 30 * MIN &&
-    (!origin || !departed || Math.abs(booked - t.stops[i][2]) > 2 || next !== t.stops[i + 1][0])
+    (match.recovered ||
+      !origin ||
+      !departed ||
+      Math.abs(booked - t.stops[i][2]) > 2 ||
+      next !== t.stops[i + 1][0])
   )
     return
   const held = !departed && origin && i === 0
   const along = origin ? 0 : km
   const at = passingMinute(t, i, along, t.times)
-  const delta = minute - at
+  // A new map timestamp can repeat a station's old departure coordinate.
+  // Project from the implied clock only at the exact station, never from
+  // a moving point. The delay is still an estimate, not an actual event.
+  const departure = t.stops[i][2] + delay
+  const elapsed = minute - departure
+  const useDeparture =
+    origin &&
+    departed &&
+    elapsed >= 0 &&
+    elapsed <= 30 &&
+    next === t.stops[i + 1][0] &&
+    departure >= t.stops[0][2]
+  const delta = (useDeparture ? departure : minute) - at
   // The feed's speed and update timestamp do not certify a station event.
   // Fit the expected movement through this point and preserve booked waits.
   const times = t.times.map((v) => v + delta)
   if (!departed && origin) {
     times[2 * i] = Math.min(minute, Math.max(times[2 * i], t.stops[i][1] + delay))
     times[2 * i + 1] = Math.max(
+      // A halt is not a departure. Don't backdate movement from this
+      // stop just because the timetable says it was due to leave.
       sinceStart(day, Math.min(issued, now)) + 1,
       minute + 1,
       t.stops[i][2] + delay,
@@ -145,7 +196,7 @@ function mapFix(row: unknown[], stamp: number, issued: number, now: number): Fix
     number: num,
     day,
     checked: now,
-    stamp,
+    stamp: useDeparture ? Math.min(stamp, now) - elapsed * MIN : stamp,
     station,
     delay,
     eta: true,
@@ -222,6 +273,7 @@ export function combineReports(local: Fixes, network: MapReports | undefined): F
     if (
       !mark ||
       fix.cancelled ||
+      fix.completed ||
       fix.changedRoute ||
       (fix.held && fix.stamp >= mark.stamp) ||
       (fix.eventStamp !== undefined &&

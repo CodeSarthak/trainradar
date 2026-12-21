@@ -67,7 +67,6 @@ function noticeOf(c: Obj, issued: number): Notice | undefined {
   const t = numbered.get(number)
   const stamp = timestamp(c.lastUpdatedAt)
   if (
-    t?.regional ||
     !Number.isInteger(day) ||
     dayString(day) !== date ||
     day > today(issued) + 1 ||
@@ -86,6 +85,7 @@ function noticeOf(c: Obj, issued: number): Notice | undefined {
   const dst = t?.stops.at(-1)?.[0] ?? (to[0] || to[1])
   if (!t && [src, dst].some((code) => code && !/^[A-Z0-9]{1,7}$/.test(code))) return
   if (from.some((code) => code && code !== src) || to.some((code) => code && code !== dst)) return
+  if (t?.regional && (!from.includes(src) || !to.includes(dst))) return
   const until = t
     ? Math.min(issued + DAY, start(day) + t.times.at(-2)! * MIN + 2 * DAY)
     : issued + DAY
@@ -280,6 +280,7 @@ function changedFix(t: Train, n: Notice, issued: number, prev?: Fix): Fix | unde
       disputed: prev?.eventStamp !== undefined && prev.eventStamp >= n.stamp,
     }
   }
+  if (prev?.completed) return prev
   if (n.status === 'RESCHEDULED' && n.revised !== undefined) {
     if (
       prev?.changedRoute ||

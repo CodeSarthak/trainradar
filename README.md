@@ -72,7 +72,7 @@ Build before running browser tests. They use installed Chrome by default. See th
 
 The [20 December 2026 snapshot](public/data/snapshot.json) covers **12,352 services and 8,411 stations**. A service can run on several days. The map counts runs at the selected time with the current filters. Two departures on different dates can share a train number and be moving at the same time.
 
-Open **Network updates** from the train count to see how many estimates use recent reports, review changes to today’s departures or refresh the map. The browser checks [Loko](https://loko.devh.in/docs) when you open the live map and uses the train number and origin date to match each report. A verified full cancellation removes that departure’s moving pin. Selecting an eligible train requests its running status. A check mark identifies a reported time.
+Open **Network updates** from the train count to see how many estimates use recent reports, review changes to today’s departures or refresh the map. The browser checks [Loko](https://loko.devh.in/docs) when you open the live map and uses the train number and origin date to match each report. A verified full cancellation or a matching arrival at the destination removes that departure’s moving pin. Selecting an eligible train requests its running status. A check mark identifies a reported time.
 
 TrainRadar estimates movement and speed along mapped tracks using timetables, historical section times and available reports. Dotted sections indicate uncertain track geometry. The timetable is [refreshed manually](scripts/README.md). Delays, new services and cancellations can be missing. Check [NTES](https://enquiry.indianrail.gov.in/mntes/) before travelling.
 

@@ -102,7 +102,7 @@ export function moment(r: Run) {
   const from = shortName(r.train.stops[r.index][0])
   if (r.phase === 'arrived')
     return (
-      (r.fix?.calls[r.fix.last ?? r.train.stops.length - 1]?.arrived
+      (r.fix?.completed || r.fix?.calls[r.fix.last ?? r.train.stops.length - 1]?.arrived
         ? 'Arrived at '
         : 'Expected at ') + shortName(r.train.stops[r.fix?.last ?? r.train.stops.length - 1][0])
     )
