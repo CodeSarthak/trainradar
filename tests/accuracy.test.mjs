@@ -668,3 +668,37 @@ test('temporary terminals preserve the operating section, respect later evidence
     assert.equal(fixes[runId(t, day + 2)], undefined)
   }
 })
+
+test('a large reversed kilometre offset needs a station, following stop, fitted clock and matching distance', () => {
+  const cases = [
+    ['22230', 1230, 0, 267, 'KUDL', 150, 'KKW', 124.8],
+    ['12779', 1228, 0, 56, 'DUR', 197, 'BGM', 168.6],
+    ['59050', 1206, 0, 104, 'GTX', 288, 'KSE', 133.9],
+    ['12977', 1227, 1, 117, 'KOL', 1458, 'PNVL', 1174.4],
+    ['10104', 1217, 0, 8, 'DTVL', 721, 'TNA', 549.5],
+    ['16586', 1226, 0, 11, 'KNYR', 298, 'SBHR', 257.3],
+  ]
+  for (const row of cases) {
+    const { read, t, time } = observation(...row)
+    const f = read()
+    assert.ok(f?.network, t.num)
+    assert.equal(f.eventStamp, undefined)
+    assert.equal(f.station, row[4])
+    const trip = route(t),
+      i = f.eventIndex
+    assert.equal(t.stops[i + 1][0], row[6])
+    assert.ok(f.stamp <= time && time - f.stamp <= 12 * MIN, t.num)
+    assert.ok(km(run(t, f.day, f.stamp, f).position, point(row[4])) < 0.65, t.num)
+    assert.ok(!read({ 6: row[3] + 40 }), t.num + ' conflicting clock')
+    assert.ok(!read({ 7: 0 }), t.num + ' not departed')
+    assert.ok(!read({ 8: 0 }), t.num + ' timetable point')
+    assert.ok(!read({ 9: 'ZZZZZZZ' }), t.num + ' unknown station')
+    assert.ok(!read({ 10: 5900 }), t.num + ' impossible distance')
+    assert.ok(!read({ 11: t.stops[0][0] }), t.num + ' wrong direction')
+    assert.ok(!read({ 12: 0 }), t.num + ' wrong next distance')
+    assert.ok(!read({}, 31), t.num + ' stale observation')
+    const p = nearestOn(trip.legs[i], point(row[4]))
+    const ahead = along(trip.legs[i], p.at + 1)
+    assert.ok(!read({ 3: ahead[1], 4: ahead[0] }), t.num + ' away from station')
+  }
+})
