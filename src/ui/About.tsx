@@ -73,13 +73,16 @@ export function About() {
       </div>
       <h3>How the map works</h3>
       <p>
-        We place each train on its route using the timetable and recent arrival patterns. Speed
-        follows the time and distance between stops. Dots on a route mean we couldn’t match that
-        section to a track.
+        Opening the map checks for service changes and recent positions via{' '}
+        <Link to="https://loko.devh.in/docs">Loko</Link>. We match them to the train’s date and
+        route, then use the timetable and past journeys to estimate movement. Open Network updates
+        to refresh. When train icons overlap, a small dot and line show where each train is
+        estimated to be. A dotted route means we couldn’t match that section to a track. Between
+        distant stops, a departure up to 90 minutes old can inform a projection if its clock and
+        route agree. We count reports from the last 30 minutes as recent.
       </p>
       <p>
-        Selecting an eligible running train checks Where Is My Train via{' '}
-        <Link to="https://loko.devh.in/docs">Loko</Link>. Use refresh for another check. A tick
+        Selecting an eligible train checks its running status. Use refresh for another check. A tick
         marks a reported time. Positions between reports and train speeds are estimates. Nearby
         ranks possible matches. Unreported delays and cancellations can change the result. Confirm
         travel plans on <Link to="https://enquiry.indianrail.gov.in/mntes/">NTES</Link>.

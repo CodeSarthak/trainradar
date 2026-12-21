@@ -1,6 +1,7 @@
 // HTML keeps every source and licence accessible if JS is disabled.
 // The viewer only needs filenames, captions and links already in the page.
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import {
   photos,
@@ -16,17 +17,22 @@ import {
 import { exampleTrains, firstView } from '../src/core/places.ts'
 const lookouts = new Map(Object.entries(tracksidePhotos).map(([site, id]) => [id, site]))
 // Standalone archive and fallback pages use the same local fonts as the map.
-mkdirSync('public/brand', { recursive: true })
-for (const family of ['inter', 'manrope']) {
-  const src = 'node_modules/@fontsource-variable/' + family
-  copyFileSync(
-    src + '/files/' + family + '-latin-wght-normal.woff2',
-    'public/brand/' + family + '.woff2',
-  )
-  copyFileSync(src + '/LICENSE', 'public/brand/' + family + '-licence.txt')
+const data = process.env.TRAINRADAR_DATA ?? 'public/data'
+const gallery = join(data, '../photos')
+mkdirSync(gallery, { recursive: true })
+if (!process.env.TRAINRADAR_DATA) {
+  mkdirSync('public/brand', { recursive: true })
+  for (const family of ['inter', 'manrope']) {
+    const src = 'node_modules/@fontsource-variable/' + family
+    copyFileSync(
+      src + '/files/' + family + '-latin-wght-normal.woff2',
+      'public/brand/' + family + '.woff2',
+    )
+    copyFileSync(src + '/LICENSE', 'public/brand/' + family + '-licence.txt')
+  }
 }
 
-const { stations, trains } = JSON.parse(gunzipSync(readFileSync('public/data/services.bin')))
+const { stations, trains } = JSON.parse(gunzipSync(readFileSync(join(data, 'services.bin'))))
 const numbers = new Set(trains.map((train) => train[0]))
 const gateways = {
   gateway: 'CSMT',
@@ -209,4 +215,4 @@ const html = template
   .replace('{{coverAuthor}}', esc(photos['vb-sunset'].author))
   .replace('{{filters}}', selection)
   .replace('{{photos}}', () => body)
-writeFileSync('public/photos/credits.html', html)
+writeFileSync(join(gallery, 'credits.html'), html)

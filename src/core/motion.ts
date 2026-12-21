@@ -16,6 +16,19 @@ export type Call = {
 export type Anchor = { index: number; minute: number; km: number }
 export type Fix = {
   stamp: number
+  // The source can refresh without observing a new station event.
+  eventStamp?: number
+  eventIndex?: number
+  network?: boolean
+  board?: boolean
+  bulletin?: boolean
+  revisedDeparture?: number
+  // Inclusive limits in the original timetable. Never renumber calls.
+  first?: number
+  last?: number
+  changedRoute?: 'diverted' | 'partial'
+  held?: boolean
+  disputed?: boolean
   checked: number
   station: string
   delay?: number
@@ -32,7 +45,7 @@ export type Fix = {
   passed?: { code: string; minute: number }[]
 }
 export type Fixes = Record<string, Fix>
-export type Phase = 'waiting' | 'running' | 'stopped' | 'arrived' | 'cancelled'
+export type Phase = 'waiting' | 'running' | 'stopped' | 'arrived' | 'cancelled' | 'changed'
 export type Run = {
   train: Train
   id: string
@@ -89,17 +102,44 @@ export function projectedMinimum(
   const cap = fast ? maxSpeed(t) : 95
   return minimumMinutes(t, length, depart, arrive, cap)
 }
+// A compressed historical halt can imply an unrealistically early departure
+// at a busy junction. Keep part of the scheduled wait in the forecast only.
+export function expectedDwell(t: Train, i: number) {
+  return Math.max(
+    0.3,
+    t.times[2 * i + 1] - t.times[2 * i],
+    Math.min(6, t.stops[i][2] - t.stops[i][1]),
+  )
+}
 export const inProgress = (r: Run) => r.phase === 'running' || r.phase === 'stopped'
+export const unavailable = (r: Run) => r.phase === 'cancelled' || r.phase === 'changed'
+export const waitingForDeparture = (r: Run) =>
+  r.phase === 'waiting' &&
+  (r.fix?.revisedDeparture !== undefined || !!r.fix?.held || r.fix?.first !== undefined)
+export const hiddenPosition = (r: Run) => unavailable(r) || waitingForDeparture(r)
 export function nextStopIndex(r: Run) {
-  let i = r.phase === 'waiting' ? 0 : r.index + 1
-  while (i < r.train.stops.length - 1 && r.fix?.calls[i]?.skipped) i++
+  let i = r.phase === 'waiting' ? (r.fix?.first ?? 0) : r.index + 1
+  while (i < (r.fix?.last ?? r.train.stops.length - 1) && r.fix?.calls[i]?.skipped) i++
   return i
 }
 export const canReport = (t: Train) =>
   /^\d{5}$/.test(t.num) && t.group !== 7 && !t.regional && !t.external
 export const fresh = (fix: Fix | undefined, ts: number) =>
   !!fix && ts >= fix.stamp - 2 * MIN && ts - fix.stamp <= 30 * MIN
+export const recentEvent = (fix: Fix | undefined, ts: number) =>
+  fresh(fix, ts) &&
+  fix?.eventStamp !== undefined &&
+  ts >= fix.eventStamp &&
+  ts - fix.eventStamp <= 30 * MIN
+
 export const timesFor = (t: Train, f?: Fix) => f?.times ?? t.times
+export function serving(fix: Fix | undefined, index: number, segment = false) {
+  if (!fix) return true
+  if (fix.cancelled || fix.changedRoute || fix.held) return false
+  if (fix.first !== undefined && index < fix.first) return false
+  if (fix.last !== undefined && (segment ? index >= fix.last : index > fix.last)) return false
+  return segment || !fix.calls[index]?.skipped
+}
 export function distanceCovered(r: Run) {
   return route(r.train).starts[r.index] + r.km
 }
@@ -209,30 +249,38 @@ export function run(t: Train, day: number, ts: number, fix?: Fix): Run {
   const mins = sinceStart(day, ts),
     s = t.stops
   const times = timesFor(t, fix)
-  let lo = 0,
-    hi = s.length - 1
+  const first = fix?.first ?? 0,
+    last = fix?.last ?? s.length - 1
+  let lo = first,
+    hi = last
   while (hi - lo > 1) {
     const mid = (hi + lo) >> 1
     if (mins >= times[mid * 2]) lo = mid
     else hi = mid
   }
-  const i = lo,
+  // A full cancellation has no instantaneous location. Leave the itinerary
+  // at its origin for framing and hide the selected marker in the renderer.
+  const i = fix?.cancelled || fix?.changedRoute || fix?.held ? first : lo,
     l = leg(s[i][0], s[i + 1][0])
   const phase: Phase = fix?.cancelled
     ? 'cancelled'
-    : mins < times[1]
-      ? 'waiting'
-      : mins >= times[times.length - 2]
-        ? 'arrived'
-        : mins < times[2 * i + 1]
-          ? 'stopped'
-          : 'running'
+    : fix?.changedRoute
+      ? 'changed'
+      : fix?.held || mins < times[first * 2 + 1]
+        ? 'waiting'
+        : mins >= times[last * 2]
+          ? 'arrived'
+          : mins < times[2 * i + 1]
+            ? 'stopped'
+            : 'running'
   const { d, v, credible } =
     phase === 'running'
       ? traverse(t, i, mins, l.total, times, fix?.anchor, fix?.calls)
       : { d: phase === 'arrived' ? l.total : 0, v: 0, credible: true }
   const speedKnown =
     phase !== 'cancelled' &&
+    phase !== 'changed' &&
+    !fix?.held &&
     credible &&
     (l.match || phase !== 'running') &&
     fix?.unresolvedStop !== i
@@ -270,14 +318,15 @@ export function onMap(
     const f = fixes?.[runId(t, day)]
     if (!enabled(t, day) && !f) continue
     const times = timesFor(t, f)
-    if (m >= times[1] && m < times[last] && !f?.cancelled) callback(t, day, f)
+    if (f?.cancelled || f?.changedRoute || f?.held) continue
+    if (m >= times[(f?.first ?? 0) * 2 + 1] && m < times[f?.last === undefined ? last : f.last * 2])
+      callback(t, day, f)
   }
 }
 export function active(ts: number, fixes: Fixes) {
   const list: Run[] = []
   const add = (t: Train, d: number, f?: Fix) => list.push(run(t, d, ts, f))
-  // Typically only one or two trains have a report. Skip allocating a run
-  // key for every other train and day on each tick of the national map.
+  // Skip allocating a run key for unaffected trains and days on each tick.
   const checked = new Set(Object.values(fixes).map((f) => f.number))
   for (const t of trains) onMap(t, ts, checked.has(t.num) ? fixes : undefined, add)
   return list

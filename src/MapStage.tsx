@@ -6,7 +6,7 @@ import { decodeShape, type Outlines } from './core/outline'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Minus, Plus, LocateFixed, Compass, MapPinned, MapPinPlus, Navigation2 } from 'lucide-react'
 import { type Point, type Train, name, groups, stationRole } from './core/catalog'
-import { type Run, run, distanceCovered, speedText } from './core/motion'
+import { type Run, run, distanceCovered, speedText, serving } from './core/motion'
 import { route, trackLines, bearing, positionAt, clamp, km } from './core/geometry'
 import { type ClockState, instant } from './core/time'
 import type { TravelMap } from './core/passport'
@@ -115,6 +115,7 @@ function itinerary(sel?: Run, passport?: TravelMap): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = []
   const legs = passport?.legs ?? (sel && route(sel.train).legs)
   legs?.forEach((l, i) => {
+    if (sel && !passport && !serving(sel.fix, i, true)) return
     features.push({
       type: 'Feature',
       properties: { matched: l.match, past: !!sel && i < sel.index },
@@ -631,7 +632,6 @@ export function MapStage(props: MapProps) {
     visibility('skyline', props.settings.buildings)
     visibility('roadNames', props.settings.labels)
     visibility('places', props.settings.labels)
-    for (const id of ['route', 'route-casing', 'route-gap']) visibility(id, true)
     if (props.tracks && props.settings.rail && !m.getSource('rail-lines')) {
       m.addSource('rail-lines', {
         type: 'geojson',
@@ -676,7 +676,13 @@ export function MapStage(props: MapProps) {
     }
     if (passport) m.once('idle', loaded)
     else paintedPassport.current = undefined
-    src?.setData(itinerary(props.selected, passport))
+    const path = itinerary(props.selected, passport)
+    // Updating GeoJSON runs in a worker. Hide the old line immediately
+    // when a notice removes the route, even on a slow device.
+    for (const id of ['route', 'route-casing', 'route-gap'])
+      if (m.getLayer(id))
+        m.setLayoutProperty(id, 'visibility', path.features.length ? 'visible' : 'none')
+    src?.setData(path)
     return () => {
       m.off('idle', loaded)
     }
@@ -688,6 +694,7 @@ export function MapStage(props: MapProps) {
     props.tracks,
     props.selected?.train,
     props.selected?.match,
+    props.selected?.fix,
   ])
   useEffect(() => {
     const m = map.current

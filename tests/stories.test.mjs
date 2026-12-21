@@ -34,10 +34,14 @@ test('stories have a review date, support, unique targets and a working local ac
           code,
         )
     }
-    if (row.trains) assert(row.trains.some((n) => numbered.has(n)))
     for (const num of row.trains || []) {
-      if (!numbered.has(num)) continue
-      assert.equal(trainStory(numbered.get(num), day)?.text, row.text)
+      // A historical story may outlast the recent calendar. Exercise the
+      // reviewed corridor even when neither direction currently qualifies.
+      const train = numbered.get(num) ?? {
+        num,
+        stops: row.via.map((code) => [code, 0, 0]),
+      }
+      assert.equal(trainStory(train, day)?.text, row.text, num)
     }
     for (const code of row.via || []) assert(stations[code], code)
     if (row.ride) assert(adventures.some((a) => a.slug === row.ride && numbered.has(a.num)))

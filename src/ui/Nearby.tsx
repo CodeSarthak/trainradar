@@ -1,11 +1,19 @@
 import { useMemo, useState } from 'react'
 import { LocateFixed, MapPin, MapPinPlus, LoaderCircle } from 'lucide-react'
 import { name, point } from '../core/catalog'
+import { fresh, recentEvent, type Fix } from '../core/motion'
 import { km } from '../core/geometry'
 import { clock, MIN, relative } from '../core/time'
 import { passages, spottingScore, nearestStations } from '../core/explore'
 import { useApp } from './controller'
 import { Heading, Hint, Row, StationRow, More } from './common'
+
+function evidence(fix: Fix | undefined, now: number) {
+  if (fix?.network && fresh(fix, now)) return 'Map update · ' + clock(fix.stamp)
+  if (fix?.eventStamp && recentEvent(fix, now)) return 'Reported · ' + clock(fix.eventStamp)
+  if (fix?.revisedDeparture !== undefined) return 'Rescheduled'
+  return undefined
+}
 
 export function Nearby() {
   const a = useApp()
@@ -98,20 +106,26 @@ export function Nearby() {
         Estimated times at the nearest point on each route. Unreported delays can change the order.
       </p>
       <div className="rows">
-        {filtered.slice(0, limit).map((v) => (
-          <Row
-            key={v.id}
-            train={v.t}
-            day={v.day}
-            meta={relative((v.at - a.now) / MIN)}
-            footer={
-              <span className="crossing">
-                <MapPin size={12} />
-                {v.distance?.toFixed(1)} km from pin · ≈{clock(v.at)}
-              </span>
-            }
-          />
-        ))}
+        {filtered.slice(0, limit).map((v) => {
+          const source = evidence(a.fixes[v.id], a.now)
+          return (
+            <Row
+              key={v.id}
+              train={v.t}
+              day={v.day}
+              meta={relative((v.at - a.now) / MIN)}
+              footer={
+                <>
+                  <span className="crossing">
+                    <MapPin size={12} />
+                    {v.distance?.toFixed(1)} km from pin · ≈{clock(v.at)}
+                  </span>
+                  {source && <span className="pass-evidence">{source}</span>}
+                </>
+              }
+            />
+          )
+        })}
         <More count={filtered.length - limit} onClick={() => setLimit((n) => n + 12)} />
         {!filtered.length && (
           <Hint

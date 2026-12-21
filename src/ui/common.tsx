@@ -125,12 +125,18 @@ export function iconStyle(t: Train): CSSProperties {
 }
 function runSummary(r: Run, today: number) {
   if (r.phase === 'waiting') {
-    const date = r.day === today ? 'Today' : dayLabel(r.day)
-    return date + ' · ' + fmt(r.train.stops[0][2])
+    if (r.fix?.held) return 'Departure unconfirmed'
+    const first = r.fix?.first ?? 0
+    const time = r.fix?.revisedDeparture ? r.times[first * 2 + 1] : r.train.stops[first][2]
+    const day = r.day + Math.floor(time / 1440)
+    return (day === today ? 'Today' : dayLabel(day)) + ' · ' + fmt(time)
   }
   if (r.phase === 'arrived')
-    return r.fix?.calls.at(-1)?.arrived ? 'Arrived' : 'Past estimated arrival'
+    return r.fix?.calls[r.fix.last ?? r.train.stops.length - 1]?.arrived
+      ? 'Arrived'
+      : 'Past estimated arrival'
   if (r.phase === 'cancelled') return 'Cancelled'
+  if (r.phase === 'changed') return 'Route changed'
   if (r.fix?.unresolvedStop === r.index) return 'Departure unconfirmed'
   if (r.phase === 'stopped') return 'Expected at ' + name(r.train.stops[r.index][0])
   return r.speedKnown ? speedText(r) + ' km/h' : ''
@@ -158,6 +164,10 @@ export function Row({
   const t = train || r!.train
   const run = r || a.viewRun(t, day)
   const feature = art && trainAlbum(t)[0]
+  const first = run.fix?.first ?? 0,
+    last = run.fix?.last ?? t.stops.length - 1
+  const from = first ? name(t.stops[first][0]) : t.from
+  const to = run.fix?.last !== undefined ? name(t.stops[last][0]) : t.to
   return (
     <button
       className={'train-row' + (!art ? ' dense' : '') + (featured ? ' featured' : '')}
@@ -180,9 +190,9 @@ export function Row({
         </span>
         <strong>{t.name}</strong>
         <span className="direction">
-          <span title={t.from}>{featured ? shortName(t.stops[0][0]) : t.from}</span>
+          <span title={from}>{featured ? shortName(t.stops[first][0]) : from}</span>
           <ArrowRight size={13} />
-          <span title={t.to}>{featured ? shortName(t.stops.at(-1)![0]) : t.to}</span>
+          <span title={to}>{featured ? shortName(t.stops[last][0]) : to}</span>
         </span>
         {featured && (
           <span className="now-location">

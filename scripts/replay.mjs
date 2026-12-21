@@ -8,7 +8,17 @@ import { load } from '../tests/data.mjs'
 import { asof, numbered, point } from '../src/core/catalog.ts'
 import { passages, spottingScore } from '../src/core/explore.ts'
 import { route } from '../src/core/geometry.ts'
-import { canReport, distanceCovered, enabled, run, runId } from '../src/core/motion.ts'
+import {
+  canReport,
+  distanceCovered,
+  enabled,
+  inProgress,
+  onMap,
+  run,
+  runId,
+} from '../src/core/motion.ts'
+import { applyChanges, readChanges } from '../src/core/serviceChanges.ts'
+import { readNetwork } from '../src/core/networkReports.ts'
 import { readReport } from '../src/core/reports.ts'
 import { today, start, MIN } from '../src/core/time.ts'
 
@@ -20,6 +30,81 @@ const scheduled = [],
 const uncorrected = [],
   withReport = []
 const counts = { eligibleRuns: 0, attempted: 0, unconfirmed: 0, shifted: 0 }
+const cancellations = { archived: 0, matchedAndProjected: 0, suppressedWithSimulatedNotice: 0 }
+// Archives contain outcomes, not publication timestamps. This checks the
+// suppression path assuming a matching notice is available, never coverage.
+function checkCancellation(t, day, date) {
+  const minute = t.times[1] + Math.min(5, (t.times.at(-2) - t.times[1]) / 2)
+  const now = start(day) + minute * MIN
+  const stamp = new Date(now).toISOString()
+  const visible = (fixes) => {
+    let shown = false
+    onMap(t, now, fixes, (_, d) => {
+      if (d === day) shown = true
+    })
+    return shown
+  }
+  if (!visible()) return
+  cancellations.matchedAndProjected++
+  const change = {
+    trainNumber: t.num,
+    startDate: date,
+    sourceStationCode: t.stops[0][0],
+    destinationStationCode: t.stops.at(-1)[0],
+    lastUpdatedAt: stamp,
+    status: 'cancelled',
+    primaryType: 'CANCELLED',
+  }
+  const data = { summary: { updatedAt: stamp }, trains: [change] }
+  const fixes = applyChanges({}, readChanges({ data }, now), now)
+  if (Object.keys(fixes).length === 1 && fixes[runId(t, day)]?.cancelled && !visible(fixes))
+    cancellations.suppressedWithSimulatedNotice++
+}
+const through = process.argv[3] || undefined
+const measure = () => ({
+  checks: 0,
+  withEvidence: 0,
+  activeWithin10kmAnd15min: 0,
+  activeBeyond50km: 0,
+  missing: 0,
+})
+const position = {
+  uncorrected: measure(),
+  originOnly: measure(),
+  departuresAfter15min: measure(),
+  snapshotAfter15min: measure(),
+}
+
+// Simulate opening a map with a previous departure as its last point. This
+// tests row validation and age limits. It cannot measure the live provider's
+// latency, coverage or GPS error. No coordinates from the target are used.
+function snapshot(train, day, ts, update) {
+  if (!update) return
+  const { i, at } = update
+  const stamp = start(day) + at * MIN
+  const [code, , booked] = train.stops[i]
+  const [lon, lat] = point(code)
+  const { starts } = route(train)
+  const row = [
+    train.num,
+    0,
+    today(ts) - day,
+    lat,
+    lon,
+    0,
+    at - booked,
+    1,
+    1,
+    code,
+    starts[i],
+    train.stops[i + 1][0],
+    starts[i + 1],
+    0,
+  ]
+  const meta = { timestamp: new Date(ts).toISOString(), observedAtMs: [stamp] }
+  const fix = readNetwork({ data: [row], meta }, ts).fixes[runId(train, day)]
+  return fix ? { fix } : undefined
+}
 const valid = (actual, due) =>
   actual !== null && due !== null && actual >= due - 180 && actual <= due + 1440
 const similar = (a, b) => a !== null && Math.abs(a - b) <= 10
@@ -73,9 +158,47 @@ function evaluateUpdates(train, day, date, calls) {
     stops: true,
   }))
   const trip = route(train)
+  const departures = []
+  // For a paired comparison score *before* exposing each target, on
+  // identical routes and close scheduled clocks. A missing pin is a miss.
+  const comparable = calls.every(
+    ([, a, b], j) =>
+      (!j || similar(a, train.stops[j][1])) &&
+      (j === calls.length - 1 || similar(b, train.stops[j][2])),
+  )
   for (let i = 0; i < calls.length - 1; i++) {
-    const [code, , booked, arrival, departure] = calls[i]
+    const [code, dueHere, booked, arrival, departure] = calls[i]
     const [, due, , next] = calls[i + 1]
+    if (
+      comparable &&
+      i > 0 &&
+      valid(arrival, dueHere) &&
+      arrival >= 0 &&
+      arrival >= (departures.at(-1)?.at ?? 0) &&
+      trip.legs[i - 1].match
+    ) {
+      const ts = start(day) + arrival * MIN
+      const score = (stats, update) => {
+        const r = run(train, day, ts, update?.fix)
+        stats.checks++
+        if (update) stats.withEvidence++
+        if (!inProgress(r)) {
+          stats.missing++
+          return
+        }
+        const km = Math.abs(distanceCovered(r) - trip.starts[i])
+        if (km <= 10 && Math.abs(r.times[i * 2] - arrival) <= 15) stats.activeWithin10kmAnd15min++
+        if (km > 50) stats.activeBeyond50km++
+      }
+      score(position.uncorrected)
+      score(
+        position.originOnly,
+        departures.find((e) => e.i === 0 && e.at < arrival),
+      )
+      const previous = departures.findLast((e) => e.at <= arrival - 15)
+      score(position.departuresAfter15min, previous)
+      score(position.snapshotAfter15min, snapshot(train, day, ts, previous))
+    }
     // Expose events only through this departure. No later observation or
     // supplied ETA is available to readReport when it predicts the next call.
     Object.assign(rows[i], {
@@ -88,15 +211,11 @@ function evaluateUpdates(train, day, date, calls) {
     if (i) rows[i - 1].curStn = false
     if (
       !valid(departure, booked) ||
-      !valid(next, due) ||
-      next <= departure ||
       (arrival !== null && arrival > departure) ||
       !trip.legs[i].match ||
-      !similar(booked, train.stops[i][2]) ||
-      !similar(due, train.stops[i + 1][1])
+      !similar(booked, train.stops[i][2])
     )
       continue
-    counts.attempted++
     const now = epoch(departure) * 1000
     const fix = readReport(
       {
@@ -110,6 +229,12 @@ function evaluateUpdates(train, day, date, calls) {
       day,
       now,
     )
+    // A missing next observation must not affect which earlier departures
+    // were available to the simulated client.
+    if (fix.calls[i].departed && Math.abs(fix.times[2 * i + 1] - departure) < 0.001)
+      departures.push({ i, at: departure, fix })
+    if (!valid(next, due) || next <= departure || !similar(due, train.stops[i + 1][1])) continue
+    counts.attempted++
     if (!fix.calls[i].departed) {
       counts.unconfirmed++
       continue
@@ -147,8 +272,9 @@ function nearby() {
 
 const input = createInterface({ input: createReadStream(process.argv[2]) })
 for await (const line of input) {
-  const { num, d, calls } = JSON.parse(line)
-  if (d <= asof) continue
+  const { num, d, calls, status } = JSON.parse(line)
+  if (d <= asof || (through && d > through)) continue
+  if (status === 'cancelled') cancellations.archived++
   const train = numbered.get(num),
     day = today(Date.parse(d))
   if (
@@ -158,6 +284,10 @@ for await (const line of input) {
     train.stops.at(-1)[0] !== calls.at(-1)[0]
   )
     continue
+  if (status === 'cancelled') {
+    checkCancellation(train, day, d)
+    continue
+  }
   counts.eligibleRuns++
   evaluateMap(train, day, d, calls)
   evaluateUpdates(train, day, d, calls)
@@ -167,7 +297,10 @@ console.log(
   JSON.stringify(
     {
       asof,
+      through,
       ...counts,
+      cancellations,
+      simulatedPositions: position,
       arrivalMinutes: { timetable: metrics(scheduled), model: metrics(model) },
       alongRouteKm: metrics(distances),
       nearby: nearby(),

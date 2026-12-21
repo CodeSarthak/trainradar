@@ -11,7 +11,7 @@ import {
   type Point,
 } from './catalog.ts'
 import { km, leg, nearestOn, pair, boxes, along } from './geometry.ts'
-import { enabled, passingMinute, runId, timesFor, type Run, type Fixes } from './motion.ts'
+import { enabled, passingMinute, runId, timesFor, serving, type Run, type Fixes } from './motion.ts'
 import { today, MIN, start } from './time.ts'
 
 export function stationMatches(term: string, limit = 8) {
@@ -91,12 +91,10 @@ function occurrences(
   const out: Visit[] = []
   const now = ts,
     base = today(ts - (pass ? t.times[index * 2 + 1] : t.times[index * 2]) * MIN)
-  const end = index === t.stops.length - 1
-  for (let day = base - 1; day <= base + Math.ceil(late / 1440) + 1; day++) {
+  for (let day = base - 2; day <= base + Math.ceil(late / 1440) + 1; day++) {
     const id = runId(t, day),
       fix = fixes[id]
-    if ((!enabled(t, day) && !fix) || fix?.cancelled || (!pass && fix?.calls[index]?.skipped))
-      continue
+    if ((!enabled(t, day) && !fix) || !serving(fix, index, !!pass)) continue
     const date = start(day)
     const times = timesFor(t, fix)
     // The entire segment must be outside this window to rule out a pass.
@@ -123,7 +121,13 @@ function occurrences(
       through: !!pass,
       distance: pass?.distance,
       point: pass?.p,
-      kind: pass ? 'pass' : index === 0 ? 'origin' : end ? 'destination' : 'stop',
+      kind: pass
+        ? 'pass'
+        : index === (fix?.first ?? 0)
+          ? 'origin'
+          : index === (fix?.last ?? t.stops.length - 1)
+            ? 'destination'
+            : 'stop',
     })
   }
   return out
@@ -180,7 +184,7 @@ export function between(a: string, b: string, ts: number, fixes: Fixes) {
       for (const v of occurrences(t, first, ts, 0, 7 * 1440, fixes)) {
         if (best && v.until >= best.until) continue
         const fix = fixes[v.id]
-        const last = t.stops.findIndex(([c], i) => i > first && c === b && !fix?.calls[i]?.skipped)
+        const last = t.stops.findIndex(([c], i) => i > first && c === b && serving(fix, i))
         if (last <= first) continue
         best = { ...v, arrive: start(v.day) + timesFor(t, fix)[last * 2] * MIN, last }
       }

@@ -91,7 +91,7 @@ export const exampleTrains: Record<string, string> = {
   gumbaz: '11139',
   meenakshi: '11021',
   alleppey: '12075',
-  nagapattinam: '11017',
+  nagapattinam: '16175',
   'madras-light': '41001',
   kochi: '10215',
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { load, read } from './data.mjs'
+import { load } from './data.mjs'
 import { numbered } from '../src/core/catalog.ts'
 import { route, km, positionAt, trackFlags } from '../src/core/geometry.ts'
 import { alongside, rightOfTrack } from '../src/core/alongside.ts'
@@ -135,7 +135,7 @@ test('Delhi’s northern rampart leaves the rail corridor clear', () => {
 })
 
 test('platform geometry is a compact, documented geographic database', () => {
-  const atlas = read('platforms')
+  const atlas = JSON.parse(gunzipSync(readFileSync(asset('data/platforms.bin'))))
   let stationCount = 0,
     bridges = 0
   assert(Object.keys(atlas).length > 3000)

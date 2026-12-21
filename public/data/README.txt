@@ -44,9 +44,10 @@ Timetables and performance
   arrival distributions and paired running times. This is an independent project.
   Published arrival dates that run across midnight are corrected only when
   the preceding departure and following arrival agree with the correction.
-  A snapshot stays fixed until a new release. Selected services and station
-  boards can request current reports through Loko. These reports are separate
-  from the historical archive and may be late or unavailable.
+  The snapshot stays fixed until a new release. The live map requests recent
+  positions and service notices through Loko. Selected trains and station
+  boards can request further details. These reports may be late or missing.
+  They are used in the browser and excluded from these data files.
   https://loko.devh.in/docs
   The station-delays.bin file is gzip-compressed JSON derived from the same
   pjay-in archive. It compares seven days of confirmed arrivals with earlier

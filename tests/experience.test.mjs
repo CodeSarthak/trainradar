@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { load } from './data.mjs'
+import { dir, load } from './data.mjs'
 import {
   stationList,
   stationPriority,
@@ -35,6 +35,7 @@ load()
 const at = Date.parse('2026-12-15T19:59:55+05:30'),
   day = today(at)
 const publicFile = (path) => new URL('../public/' + path, import.meta.url)
+const gallery = new URL('../photos/credits.html', dir)
 const polygons = JSON.parse(gunzipSync(readFileSync(publicFile('data/regions.bin'))))
 
 test('major stations appear before quieter halts and can be found in their native scripts', () => {
@@ -179,7 +180,7 @@ test('a board report is tied to a dated stop, deduplicated, and sorted by the up
   const arr = stationEvents('SBC', ts, {}, 'arrive', data)
   assert(arr.every((e, i) => !i || e.at >= arr[i - 1].at))
   assert.equal(arr.filter((e) => e.num === '00000' && e.extra && e.platform === '7').length, 1)
-  if (asof === '2026-12-14') {
+  if (asof === '2026-12-14' || asof === '2026-12-20') {
     assert.equal(arr.filter((e) => e.num === '66560').length, 1)
     assert.equal(arr.find((e) => e.num === '66560')?.delay, 101)
   }
@@ -193,11 +194,13 @@ test('the released overnight services have chronological midnight stops', () => 
       t.num,
     )
   }
-  if (asof === '2026-12-14') {
+  if (asof === '2026-12-14' || asof === '2026-12-20') {
     assert.deepEqual(
       numbered.get('17290').stops.find((s) => s[0] === 'DMM'),
       ['DMM', 1438, 1443],
     )
+  }
+  if (asof === '2026-12-14') {
     assert.deepEqual(
       numbered.get('22503').stops.find((s) => s[0] === 'VSKP'),
       ['VSKP', 2870, 2890],
@@ -221,7 +224,7 @@ test('the five curated crossings are also reachable from the corresponding regul
 })
 
 test('gallery assets have full and thumbnail versions, credits and a distinction between service and type', () => {
-  const credits = readFileSync(publicFile('photos/credits.html'), 'utf8')
+  const credits = readFileSync(gallery, 'utf8')
   assert(Object.keys(photos).length >= 250)
   for (const [id, p] of Object.entries(photos)) {
     for (const small of [true, false])
@@ -244,7 +247,7 @@ test('gallery assets have full and thumbnail versions, credits and a distinction
 })
 
 test('the photo archive links to current services, station boards and real crossings', () => {
-  const html = readFileSync(publicFile('photos/credits.html'), 'utf8')
+  const html = readFileSync(gallery, 'utf8')
   assert.equal((html.match(/<article id="/g) ?? []).length, Object.keys(photos).length)
   assert(!html.includes('{{'))
   for (const id of Object.keys(photos)) {
@@ -282,7 +285,7 @@ test('the photo archive links to current services, station boards and real cross
 })
 
 test('ride chapters keep the actual stop order and seek just before arrivals', () => {
-  for (const num of ['66586', '12627', '90007', '22503', ...adventures.map((v) => v.num)]) {
+  for (const num of ['66586', '12627', '90007', '16318', ...adventures.map((v) => v.num)]) {
     const train = numbered.get(num)
     assert(train)
     const timed = { train, times: train.times, day }

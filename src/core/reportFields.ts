@@ -4,6 +4,14 @@ export const record = (o: unknown): Obj => (o && typeof o === 'object' ? (o as O
 export const items = (o: unknown): Obj[] => (Array.isArray(o) ? o.map(record) : [])
 export const text = (v: unknown) =>
   typeof v === 'string' || typeof v === 'number' ? String(v).trim() : ''
+// A clock can be populated even on a row explicitly marked unreported.
+// Missing flags retain the provider's current timestamp-based checks.
+export const denied = (v: unknown) =>
+  v === false || v === 0 || (typeof v === 'string' && /^(false|0)$/i.test(v.trim()))
+export const unreported = (r: Obj, event: 'arrival' | 'departure') =>
+  denied(r.reported) ||
+  denied(r[event + '_reported']) ||
+  denied(event === 'arrival' ? r.arrived : r.departed)
 export const numeric = (v: unknown) =>
   text(v) && Number.isFinite(Number(v)) ? Number(v) : undefined
 export const codeOf = (o: Obj) =>

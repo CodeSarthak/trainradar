@@ -1,6 +1,6 @@
 # Five reasons to come back to TrainRadar
 
-Railway stories, station delays and the daily photo puzzle are available in this checkout. Overnight destinations and passing trains are proposals. The examples use the [14 December 2026 snapshot](../public/data/snapshot.json). All times are IST.
+Railway stories, station delays and the daily photo puzzle are available in this checkout. Overnight destinations and passing trains are proposals. The examples use the [14 December 2026 snapshot](https://github.com/CodeSarthak/trainradar/blob/79c842e47047bdb2bb81a5a825e19d421c347c94/public/data/snapshot.json). All times are IST.
 
 **Start with a story you can follow on the map.** On a single journey from Bengaluru to Delhi, how many Bengaluru-bound Rajdhanis could you pass? The timetable suggests **three**. They all have the same train number.
 
@@ -68,7 +68,7 @@ These are modelled encounters. The [timetable](../src/core/catalog.ts) and [move
 
 [Station delays](http://localhost:5173/?delays=1) asks whether the share of late arrivals is unusual for the same trains at that station. The [airport disruption map](https://www.flightradar24.com/data/airport-disruption?period=today) inspired the question. A station with a higher raw delay rate can still be having a better day than usual.
 
-- The map covers seven recorded days. Tap a marker or search the list, compare the bars and open a train from the examples. The included archive covers 8–14 December 2026 and uses 12 November to 7 December as its reference.
+- The map covers seven recorded days. Tap a marker or search the list, compare the bars and open a train from the examples. The included archive covers 12–18 December 2026 and uses 16 November to 11 December as its reference.
 - **Check reports** on a station board enables a separate two-hour view in live mode. Only confirmed arrivals on reports refreshed within the last 15 minutes count. Predictions and missing outcomes cannot establish punctuality. Cancellations are counted separately.
 - An arrival is late if it is more than 15 minutes behind schedule. For each comparable call, use the share of late arrivals from at least three previous observations of that service at the same stop. Average those shares over the services in the comparison.
 - A rating requires at least ten comparable arrivals covering at least 70% of scheduled, non-cancelled calls. A difference of at least 15 percentage points between the displayed percentages changes the rating. Sparse boards show coverage and stay off the map.

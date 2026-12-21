@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 
 // Exercise the rendered result, including the WebGL layer under the labels.
 // Exclude all buttons and the sheet so a blue button cannot pass this check.
-async function routeIsDrawn(page, phone) {
+export async function routeIsDrawn(page, phone, expected = true) {
   // Resizing changes the sheet before the WebGL layer finishes its new frame.
   const deadline = Date.now() + 2500
   let pixels = 0
   do {
     const png = await page.screenshot()
     pixels = await page.evaluate(
-      async ({ src, phone }) => {
+      async ({ src, phone, expected }) => {
         const image = new Image()
         image.src = 'data:image/png;base64,' + src
         await image.decode()
@@ -26,16 +26,32 @@ async function routeIsDrawn(page, phone) {
         const { data } = ctx.getImageData(x, 64, w, h)
         let hits = 0
         for (let i = 0; i < data.length; i += 4) {
-          if (data[i + 2] > 246 && data[i + 1] - data[i] > 60 && data[i + 1] < 195 && data[i] < 120)
+          const r = data[i],
+            g = data[i + 1],
+            b = data[i + 2]
+          // For absence, count the actual itinerary paint in either theme.
+          // Other map icons and labels can be blue as well.
+          if (
+            expected
+              ? b > 246 && g - r > 60 && g < 195 && r < 120
+              : b >= 254 &&
+                ((Math.abs(r - 101) <= 1 && Math.abs(g - 177) <= 1) ||
+                  (Math.abs(r - 20) <= 1 && Math.abs(g - 105) <= 1))
+          )
             hits++
         }
         return hits
       },
-      { src: png.toString('base64'), phone },
+      { src: png.toString('base64'), phone, expected },
     )
-    if (pixels > 175) return
+    if (expected ? pixels > 175 : pixels < 20) return
   } while (Date.now() < deadline)
-  assert(pixels > 175, 'Visible route missing from the map (' + pixels + ' blue pixels)')
+  assert.fail(
+    (expected ? 'Visible route missing' : 'Route still displayed') +
+      ' on the map (' +
+      pixels +
+      ' blue pixels)',
+  )
 }
 
 export async function passportChecks({

@@ -7,7 +7,15 @@ import {
   type Point,
   type StationRole,
 } from './core/catalog'
-import { run, speedText, nextStopIndex, type Run } from './core/motion'
+import {
+  run,
+  speedText,
+  hiddenPosition,
+  nextStopIndex,
+  serving,
+  unavailable,
+  type Run,
+} from './core/motion'
 import { drawDelays } from './delayInk'
 import { drawMystery } from './mysteryInk'
 import type { MysteryMarks } from './core/mystery'
@@ -158,7 +166,11 @@ const smallPlaces = new Set([
 ])
 export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) {
   const { width: w, height: h, project, bounds, zoom: z, bearing: north } = view
-  const { dark, mobile, three, selected: sel } = opts
+  const { dark, mobile, three } = opts
+  const sel =
+    opts.selected && !unavailable(opts.selected) && !opts.selected.fix?.held
+      ? opts.selected
+      : undefined
   const c = resize(canvas, w, h),
     hits: Hit[] = []
   const halo = dark ? '#101d32ec' : '#ffffffef',
@@ -195,7 +207,8 @@ export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) 
     const minKm = 36 / 2 ** z
     const matched = new Path2D(),
       gaps = new Path2D()
-    for (const leg of opts.previewLegs) {
+    for (const [index, leg] of opts.previewLegs.entries()) {
+      if (!opts.visited && !serving(opts.selected?.fix, index, true)) continue
       const path = leg.match ? matched : gaps
       let last = -Infinity
       for (let i = 0; i < leg.xy.length; i++) {
@@ -245,7 +258,7 @@ export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) 
       }
     }
   }
-  const focus = sel ? project(sel.position) : undefined
+  const focus = sel && !hiddenPosition(sel) ? project(sel.position) : undefined
   if (focus && !three) room(focus.x, focus.y, 57, 57, true)
   // Filtered runs take priority over all place names, even on a phone
   // or at world zoom. The unfiltered overview keeps its normal spacing.
@@ -353,7 +366,7 @@ export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) 
       const p = point(code)
       if (!visible(p)) return
       const { x, y } = project(p)
-      const end = i === 0 || i === stops.length - 1
+      const end = i === (sel.fix?.first ?? 0) || i === (sel.fix?.last ?? stops.length - 1)
       if (z < 6.2 && !end && Math.abs(i - sel.index) > 1) return
       stationSymbol(c, x, y, end ? 5.5 : 3.7, stations[code][7] || '', base, accent)
       if (end || z > 7.5) hits.push({ x, y, code, r: mobile ? 16 : 12 })
@@ -437,8 +450,8 @@ export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) 
     if (opts.station) station(opts.station, 4, true)
     if (sel) {
       const s = sel.train.stops
-      station(s[0][0], 3, false, true)
-      station(s.at(-1)![0], 3, false, true)
+      station(s[sel.fix?.first ?? 0][0], 3, false, true)
+      station(s[sel.fix?.last ?? s.length - 1][0], 3, false, true)
       if (z > 6.3) station(s[nextStopIndex(sel)][0], 2, false, true)
     }
     stationPass(true)
@@ -471,17 +484,18 @@ export function railInk(canvas: HTMLCanvasElement, view: Projection, opts: Ink) 
   for (const { point, x, y } of matches) {
     if (Math.hypot(x - point.x, y - point.y) < 5) continue
     const color = groups[point.train.train.group].color
-    c.globalAlpha = sel ? 0.35 : 0.84
+    const hover = opts.hover === point.train.id
+    c.globalAlpha = hover ? 1 : sel ? 0.35 : 0.94
     c.beginPath()
     c.moveTo(point.x, point.y)
     c.lineTo(x, y)
-    c.lineWidth = 2.8
+    c.lineWidth = hover ? 4.5 : 3.2
     c.strokeStyle = halo
     c.stroke()
-    c.lineWidth = 1.3
+    c.lineWidth = hover ? 2.4 : 1.6
     c.strokeStyle = color
     c.stroke()
-    disk(c, point.x, point.y, 2.1, color, base, 1)
+    disk(c, point.x, point.y, hover ? 4.2 : 2.9, color, base, 1.4)
     c.globalAlpha = 1
   }
   function symbol(r: Run, x: number, y: number, size: number, count = 1) {

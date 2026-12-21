@@ -65,13 +65,17 @@ def midnight_calls(db):
 def source(files):
     db = duckdb.connect()
     db.execute("set timezone='Asia/Kolkata'")
+    # Unscheduled sightings can be appended after the terminal (e.g. 15073
+    # at UTR). They are not timetable calls and must not change the route
+    # identity, weekday evidence or the neighbours of a midnight stop.
     db.execute(
         """create temp table raw as select
        train_number num, train_name as title, category cat, start_date d, status, seq, station_code code,
        date_diff('minute',start_date::timestamp,coalesce(scheduled_arrival,scheduled_departure)::timestamp)::int a,
        date_diff('minute',start_date::timestamp,coalesce(scheduled_departure,scheduled_arrival)::timestamp)::int b,
        if(arrival_reported,arrival_delay_min,null) arr, if(departure_reported,departure_delay_min,null) dep
-       from read_parquet(?)""",
+       from read_parquet(?)
+       where scheduled_arrival is not null or scheduled_departure is not null""",
         [files],
     )
     print('Midnight calls reconciled:', midnight_calls(db))
@@ -88,8 +92,7 @@ def generate(files, out):
       where status='completed' and n>1 and s>=0 and s<1440 and e>s and e<6*1440
       qualify row_number() over(partition by num order by d desc)=1""")
     db.execute("""create temp table canonical as
-      select r.num,r.title,r.cat,r.seq,r.code,r.a,r.b from raw r join latest l using(num,d)
-      where r.a is not null and r.b is not null""")
+      select r.num,r.title,r.cat,r.seq,r.code,r.a,r.b from raw r join latest l using(num,d,status)""")
     db.execute("""create temp table observed as
       select r.num,r.d,c.seq,r.arr,r.dep,c.a,c.b from raw r join canonical c using(num,seq,code)
       where r.status='completed' and abs(r.a-c.a)<=10 and abs(r.b-c.b)<=10""")

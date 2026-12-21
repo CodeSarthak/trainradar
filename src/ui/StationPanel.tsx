@@ -43,6 +43,7 @@ export function StationPanel() {
     try {
       const raw = await request('station/live', { station: code, hrs: 3 })
       const entries = readBoard(raw, code)
+      if (a.tracks) a.applyBoard(code, entries)
       const matches = Object.fromEntries(
         entries.filter((d) => d.coaches).map((x) => [x.num, x.coaches!]),
       )
@@ -112,6 +113,7 @@ export function StationPanel() {
         {filter === 'pass' ? 'Passing within 210 m without a scheduled halt. ' : ''}Last 15 min and
         next 3 hours · IST
         {err || (report && !hasUpdates) ? ' · No fresh station report' : ''}
+        {a.updates.unavailable ? ' · Service changes may be missing' : ''}
         {trains.some((row) => row.actual)
           ? ' · ✓ Reported, other times estimated'
           : ' · Times estimated'}
@@ -137,7 +139,8 @@ export function StationPanel() {
             <span>Status</span>
           </div>
           {trains.slice(0, limit).map((v) => {
-            const { num, train, day, delay, at, platform } = v
+            const { num, train, day, delay, at } = v
+            const platform = v.cancelled || v.advisory ? undefined : v.platform
             const late = delay !== undefined && delay > 0
             const changed = delay !== undefined && delay !== 0
             const date = today(at) !== a.day ? ' · ' + dayLabel(today(at)) : ''
@@ -146,6 +149,12 @@ export function StationPanel() {
               <button
                 className={'departure' + (v.cancelled ? ' cancelled' : '')}
                 key={v.id}
+                disabled={v.cancelled}
+                title={
+                  v.cancelled
+                    ? 'This call was cancelled. Check NTES for the rest of the route.'
+                    : undefined
+                }
                 style={
                   train ? iconStyle(train) : ({ '--service': 'var(--blue)' } as React.CSSProperties)
                 }
@@ -184,6 +193,8 @@ export function StationPanel() {
                 <span className="board-status">
                   {v.cancelled ? (
                     <b className="late">Cancelled</b>
+                  ) : v.advisory ? (
+                    <b className="late">{v.advisory}</b>
                   ) : delay !== undefined ? (
                     <>
                       <b className={late ? 'late' : delayTone(delay)}>

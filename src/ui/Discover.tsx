@@ -143,6 +143,13 @@ function Explore() {
           )
         })}
       </div>
+      {a.clock.live && (
+        <button className="delay-explore" onClick={() => a.show('counts')}>
+          <Activity size={17} /> Network updates
+          <span>{a.updates.loading ? 'Checking…' : 'Coverage'}</span>
+          <ChevronRight size={14} />
+        </button>
+      )}
       <button className="delay-explore" onClick={() => a.showDelays()}>
         <Activity size={17} /> Station delays
         <span>7-day map</span>
