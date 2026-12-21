@@ -10,6 +10,8 @@ type Notice = {
   day: number
   stamp: number
   until: number
+  from: string
+  to: string
   status: 'CANCELLED' | 'REINSTATED' | 'RESCHEDULED' | 'PARTIAL' | 'DIVERTED'
   revised?: number
   first?: number
@@ -56,6 +58,7 @@ function noticeOf(c: Obj, issued: number): Notice | undefined {
   if (
     typeof number !== 'string' ||
     !/^\d{5}[A-Z]?$/.test(number) ||
+    number.startsWith('00000') ||
     typeof date !== 'string' ||
     !/^\d{4}-\d\d-\d\d$/.test(date)
   )
@@ -64,11 +67,9 @@ function noticeOf(c: Obj, issued: number): Notice | undefined {
   const t = numbered.get(number)
   const stamp = timestamp(c.lastUpdatedAt)
   if (
-    !t ||
-    t.regional ||
+    t?.regional ||
     !Number.isInteger(day) ||
     dayString(day) !== date ||
-    !enabled(t, day) ||
     day > today(issued) + 1 ||
     day < today(issued) - 6 ||
     stamp === undefined ||
@@ -79,22 +80,30 @@ function noticeOf(c: Obj, issued: number): Notice | undefined {
 
   // Some full cancellations have no station metadata at all. Require both
   // cancellation fields and veto any contradictory endpoint that IS present.
-  const src = t.stops[0][0],
-    dst = t.stops.at(-1)![0]
   const from = [text(c.sourceStationCode), codeOf(record(c.sourceStation))]
   const to = [text(c.destinationStationCode), codeOf(record(c.destinationStation))]
+  const src = t?.stops[0][0] ?? (from[0] || from[1])
+  const dst = t?.stops.at(-1)?.[0] ?? (to[0] || to[1])
+  if (!t && [src, dst].some((code) => code && !/^[A-Z0-9]{1,7}$/.test(code))) return
   if (from.some((code) => code && code !== src) || to.some((code) => code && code !== dst)) return
-  const until = Math.min(issued + DAY, start(day) + t.times.at(-2)! * MIN + 2 * DAY)
+  const until = t
+    ? Math.min(issued + DAY, start(day) + t.times.at(-2)! * MIN + 2 * DAY)
+    : issued + DAY
   if (until <= issued) return
-  const base = { number, day, stamp, until }
+  const base = { number, day, stamp, until, from: src, to: dst }
   const status = text(c.status).toLowerCase()
+  // Repeated cancellations can remove a weekday or even the entire service
+  // from the inferred calendar. Keep the notice without synthesizing a train.
+  if (c.primaryType === 'CANCELLED') {
+    if (status !== 'cancelled' || c.partiallyCancelled || c.diverted || c.rescheduled) return
+    return { ...base, status: 'CANCELLED' }
+  }
+  if (c.primaryType === 'REINSTATED') {
+    if (status !== 'reinstated' || !src || !dst || !from.includes(src) || !to.includes(dst)) return
+    return { ...base, status: 'REINSTATED' }
+  }
+  if (!t || !enabled(t, day)) return
   switch (c.primaryType) {
-    case 'CANCELLED':
-      if (status !== 'cancelled' || c.partiallyCancelled || c.diverted || c.rescheduled) return
-      return { ...base, status: 'CANCELLED' }
-    case 'REINSTATED':
-      if (status !== 'reinstated' || !from.includes(src) || !to.includes(dst)) return
-      return { ...base, status: 'REINSTATED' }
     case 'RESCHEDULED': {
       const info = record(c.rescheduled)
       const delay = info.delayMinutes
@@ -124,6 +133,10 @@ function noticeOf(c: Obj, issued: number): Notice | undefined {
     case 'DIVERTED':
       return { ...base, status: 'DIVERTED' }
   }
+}
+
+function differentEndpoints(a: Notice, b: Notice) {
+  return (a.from && b.from && a.from !== b.from) || (a.to && b.to && a.to !== b.to)
 }
 
 export function readChanges(raw: unknown, now: number, prior?: Bulletin, page = 1): Bulletin {
@@ -170,7 +183,8 @@ export function readChanges(raw: unknown, now: number, prior?: Bulletin, page = 
     if (other === null) continue
     if (
       other &&
-      (other.status !== notice.status ||
+      (differentEndpoints(other, notice) ||
+        other.status !== notice.status ||
         other.first !== notice.first ||
         other.last !== notice.last ||
         (other.stamp === notice.stamp && other.revised !== notice.revised))
@@ -187,7 +201,8 @@ export function readChanges(raw: unknown, now: number, prior?: Bulletin, page = 
     const prev = entries.get(id)
     if (
       prev &&
-      (prev.stamp > notice.stamp ||
+      (differentEndpoints(prev, notice) ||
+        prev.stamp > notice.stamp ||
         (prev.stamp === notice.stamp &&
           (prev.status !== notice.status || prev.revised !== notice.revised)) ||
         (prev.status === 'CANCELLED' && !['CANCELLED', 'REINSTATED'].includes(notice.status)))
@@ -211,6 +226,35 @@ export function readChanges(raw: unknown, now: number, prior?: Bulletin, page = 
       ? page + 1
       : undefined
   return { issued, entries, rejected, incomplete, nextPage, total }
+}
+
+// Full cancellations can also apply to a number found only by a station
+// check or a manual schedule lookup. Never build a route from a notice.
+export type Cancellations = ReadonlyMap<string, Notice>
+export function currentCancellations(feed: Bulletin | undefined, now: number): Cancellations {
+  const list = new Map<string, Notice>()
+  if (feed && feed.issued <= now + MIN) {
+    for (const [id, n] of feed.entries) {
+      if (n.status === 'CANCELLED' && n.until > now) list.set(id, n)
+    }
+  }
+  return list
+}
+
+export function cancellationFor(
+  list: Cancellations | undefined,
+  num: string,
+  day: number,
+  from: string,
+  to: string,
+) {
+  const n = list?.get(num + '@' + day)
+  if (n && (!n.from || n.from === from) && (!n.to || n.to === to)) return n
+}
+
+export function lookupCancellation(t: Train, day: number, list: Cancellations) {
+  const notice = cancellationFor(list, t.num, day, t.stops[0][0], t.stops.at(-1)![0])
+  if (notice) return changedFix(t, notice, notice.stamp)
 }
 
 function changedFix(t: Train, n: Notice, issued: number, prev?: Fix): Fix | undefined {

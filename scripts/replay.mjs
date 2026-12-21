@@ -17,7 +17,8 @@ import {
   run,
   runId,
 } from '../src/core/motion.ts'
-import { applyChanges, readChanges } from '../src/core/serviceChanges.ts'
+import { applyChanges, currentCancellations, readChanges } from '../src/core/serviceChanges.ts'
+import { stationFixes } from '../src/core/stationFixes.ts'
 import { readNetwork } from '../src/core/networkReports.ts'
 import { readReport } from '../src/core/reports.ts'
 import { today, start, MIN } from '../src/core/time.ts'
@@ -30,13 +31,56 @@ const scheduled = [],
 const uncorrected = [],
   withReport = []
 const counts = { eligibleRuns: 0, attempted: 0, unconfirmed: 0, shifted: 0 }
-const cancellations = { archived: 0, matchedAndProjected: 0, suppressedWithSimulatedNotice: 0 }
+const cancellations = {
+  archived: 0,
+  missingService: 0,
+  recognizedMissingService: 0,
+  changedEndpoints: 0,
+  outsideCalendar: 0,
+  recognizedOutsideCalendar: 0,
+  matchedAndProjected: 0,
+  suppressedWithSimulatedNotice: 0,
+}
+// Keep calendar gaps out of the comparable position sample. Separately test
+// what a station board showing the recorded origin departure could recover.
+const calendarGaps = { completed: 0, originReports: 0, recovered: 0, falseStartsFromForecast: 0 }
+function checkExtraRun(t, day, calls) {
+  calendarGaps.completed++
+  const [, , scheduledDeparture, , reportedDeparture] = calls[0]
+  if (!Number.isFinite(scheduledDeparture) || !Number.isFinite(reportedDeparture)) return
+  calendarGaps.originReports++
+  const at = start(day) + reportedDeparture * MIN
+  const now = at + MIN
+  const row = {
+    day,
+    num: t.num,
+    from: calls[0][0],
+    to: calls.at(-1)[0],
+    dep: start(day) + scheduledDeparture * MIN,
+    etd: at,
+    checked: now,
+  }
+  const starts = (departed) => {
+    const fixes = stationFixes({}, row.from, [{ ...row, departed }], now)
+    const fix = fixes[runId(t, day)]
+    return fix && inProgress(run(t, day, now, fix))
+  }
+  if (starts(true)) calendarGaps.recovered++
+  if (starts(false)) calendarGaps.falseStartsFromForecast++
+}
 // Archives contain outcomes, not publication timestamps. This checks the
 // suppression path assuming a matching notice is available, never coverage.
-function checkCancellation(t, day, date) {
+function checkCancellation(t, num, calls, day, date) {
+  if (!t) {
+    cancellations.missingService++
+    const now = start(day) + 720 * MIN
+    const bulletin = simulatedCancellation(num, calls, date, now)
+    if (currentCancellations(bulletin, now).has(num + '@' + day))
+      cancellations.recognizedMissingService++
+    return
+  }
   const minute = t.times[1] + Math.min(5, (t.times.at(-2) - t.times[1]) / 2)
   const now = start(day) + minute * MIN
-  const stamp = new Date(now).toISOString()
   const visible = (fixes) => {
     let shown = false
     onMap(t, now, fixes, (_, d) => {
@@ -44,21 +88,29 @@ function checkCancellation(t, day, date) {
     })
     return shown
   }
-  if (!visible()) return
-  cancellations.matchedAndProjected++
+  const projected = visible()
+  if (projected) cancellations.matchedAndProjected++
+  else if (!enabled(t, day)) cancellations.outsideCalendar++
+  else return
+  const fixes = applyChanges({}, simulatedCancellation(num, calls, date, now), now)
+  if (fixes[runId(t, day)]?.cancelled && !visible(fixes)) {
+    if (projected) cancellations.suppressedWithSimulatedNotice++
+    else cancellations.recognizedOutsideCalendar++
+  }
+}
+function simulatedCancellation(num, calls, date, now) {
+  const stamp = new Date(now).toISOString()
   const change = {
-    trainNumber: t.num,
+    trainNumber: num,
     startDate: date,
-    sourceStationCode: t.stops[0][0],
-    destinationStationCode: t.stops.at(-1)[0],
+    sourceStationCode: calls[0][0],
+    destinationStationCode: calls.at(-1)[0],
     lastUpdatedAt: stamp,
     status: 'cancelled',
     primaryType: 'CANCELLED',
   }
   const data = { summary: { updatedAt: stamp }, trains: [change] }
-  const fixes = applyChanges({}, readChanges({ data }, now), now)
-  if (Object.keys(fixes).length === 1 && fixes[runId(t, day)]?.cancelled && !visible(fixes))
-    cancellations.suppressedWithSimulatedNotice++
+  return readChanges({ data }, now)
 }
 const through = process.argv[3] || undefined
 const measure = () => ({
@@ -277,15 +329,17 @@ for await (const line of input) {
   if (status === 'cancelled') cancellations.archived++
   const train = numbered.get(num),
     day = today(Date.parse(d))
-  if (
-    !train ||
-    !enabled(train, day) ||
-    train.stops[0][0] !== calls[0][0] ||
-    train.stops.at(-1)[0] !== calls.at(-1)[0]
-  )
+  if (train && (train.stops[0][0] !== calls[0][0] || train.stops.at(-1)[0] !== calls.at(-1)[0])) {
+    if (status === 'cancelled') cancellations.changedEndpoints++
     continue
+  }
   if (status === 'cancelled') {
-    checkCancellation(train, day, d)
+    checkCancellation(train, num, calls, day, d)
+    continue
+  }
+  if (!train) continue
+  if (!enabled(train, day)) {
+    checkExtraRun(train, day, calls)
     continue
   }
   counts.eligibleRuns++
@@ -300,6 +354,7 @@ console.log(
       through,
       ...counts,
       cancellations,
+      calendarGaps,
       simulatedPositions: position,
       arrivalMinutes: { timetable: metrics(scheduled), model: metrics(model) },
       alongRouteKm: metrics(distances),

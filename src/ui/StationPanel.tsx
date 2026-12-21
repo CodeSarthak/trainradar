@@ -28,8 +28,8 @@ export function StationPanel() {
   const report = a.clock.live && data && a.now - data.at < 15 * MIN ? data : undefined
   const slot = Math.floor(a.now / (MIN / 3))
   const trains = useMemo(
-    () => stationEvents(code, a.now, a.fixes, filter, report?.data),
-    [code, slot, filter, a.fixes, a.tracks, a.complete, report],
+    () => stationEvents(code, a.now, a.fixes, filter, report?.data, a.updates.cancellations),
+    [code, slot, filter, a.fixes, a.tracks, a.complete, report, a.updates.cancellations],
   )
   const withPlatform = trains.some((row) => !!row.platform)
   const hasUpdates = report?.data.some((row) => freshBoard(row.checked, a.now))

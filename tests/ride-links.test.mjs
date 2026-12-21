@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { load } from './data.mjs'
-import { journeyLink, readRideOptions } from '../src/core/rideLinks.ts'
+import { journeyLink, readJourneyDay, readRideOptions } from '../src/core/rideLinks.ts'
 import { numbered } from '../src/core/catalog.ts'
 import { run } from '../src/core/motion.ts'
 import { start, today, MIN } from '../src/core/time.ts'
@@ -19,6 +19,16 @@ const state = {
   angle: 'window',
   live: true,
 }
+
+test('dated links preserve the exact origin day within one week and reject invalid dates', () => {
+  assert.equal(readJourneyDay('2026-12-09', day), day - 7)
+  assert.equal(readJourneyDay('2026-12-23', day), day + 7)
+  assert.equal(readJourneyDay('2026-12-21', day), day + 5)
+  for (const invalid of ['', '2026-12-08', '2026-12-24', '2026-12-34', '2026-12-6', 'today']) {
+    assert.equal(readJourneyDay(invalid, day), undefined)
+  }
+  assert.equal(readJourneyDay('2026-11-31', today(Date.parse('2026-12-01'))), undefined)
+})
 
 test('sharing a service keeps its origin day and strips private URL state', () => {
   const live = journeyLink(origin, state)

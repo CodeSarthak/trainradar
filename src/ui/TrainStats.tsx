@@ -7,7 +7,16 @@ import {
   numberFormat,
   type Performance,
 } from '../core/catalog'
-import { type Run, run, traverse, speedText, maxSpeed, serving } from '../core/motion'
+import {
+  type Run,
+  run,
+  traverse,
+  speedText,
+  maxSpeed,
+  serving,
+  hiddenPosition,
+  inProgress,
+} from '../core/motion'
 import { route, heading, routeFacts, clamp } from '../core/geometry'
 import { duration, MIN, delayLabel, dayLabel, start, today } from '../core/time'
 import { Heading } from './common'
@@ -138,16 +147,26 @@ export function TrainStats({ r }: { r: Run }) {
       ? (trip.legs[r.index].total * 60) / section[0]
       : undefined
   const scheduled = t.stops.at(-1)![1] - t.stops[0][2]
+  const location: [string, string][] = inProgress(r)
+    ? [
+        ['Heading', heading(r.bearing) + ' · ' + Math.round((r.bearing + 360) % 360) + '°'],
+        ['Location', r.position[1].toFixed(4) + '° N, ' + r.position[0].toFixed(4) + '° E'],
+      ]
+    : []
   return (
     <>
-      <SpeedCard r={r} />
-      <p className="note">
-        {r.fix?.unresolvedStop === r.index
-          ? 'The latest report doesn’t confirm departure. Current speed is unavailable. '
-          : ''}
-        The curve models acceleration, running time and braking between stops.
-      </p>
-      {typical !== undefined && typical <= maxSpeed(t) && section && (
+      {!hiddenPosition(r) && (
+        <>
+          <SpeedCard r={r} />
+          <p className="note">
+            {r.fix?.unresolvedStop === r.index
+              ? 'The latest report doesn’t confirm departure. Current speed is unavailable. '
+              : ''}
+            The curve models acceleration, running time and braking between stops.
+          </p>
+        </>
+      )}
+      {inProgress(r) && typical !== undefined && typical <= maxSpeed(t) && section && (
         <>
           <Heading title="Typical section speed" />
           <p className="note">
@@ -165,8 +184,7 @@ export function TrainStats({ r }: { r: Run }) {
       <Heading title="On this route" />
       <Facts
         facts={[
-          ['Heading', heading(r.bearing) + ' · ' + Math.round((r.bearing + 360) % 360) + '°'],
-          ['Location', r.position[1].toFixed(4) + '° N, ' + r.position[0].toFixed(4) + '° E'],
+          ...location,
           ['Journey time', duration(scheduled)],
           ['Average speed', Math.round((trip.total * 60) / scheduled) + ' km/h'],
           ['Rail distance', numberFormat(trip.total) + ' km'],
@@ -182,14 +200,18 @@ export function TrainStats({ r }: { r: Run }) {
             : []),
         ]}
       />
-      <Heading title="Departure days" />
-      <div className="days">
-        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, i) => (
-          <span key={i} className={t.days & (1 << ((i + 1) % 7)) ? 'chosen' : ''}>
-            {label}
-          </span>
-        ))}
-      </div>
+      {!t.external && (
+        <>
+          <Heading title="Departure days" />
+          <div className="days">
+            {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, i) => (
+              <span key={i} className={t.days & (1 << ((i + 1) % 7)) ? 'chosen' : ''}>
+                {label}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
       {final && final[1] > 0 && (
         <>
           <Heading title="Recent punctuality" />
