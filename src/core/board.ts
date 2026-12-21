@@ -1,6 +1,7 @@
 import { numbered, name, point, type Train } from './catalog.ts'
 import { type BoardReport, freshBoard } from './boardReports.ts'
 import { type Fixes, fresh } from './motion.ts'
+import { cancellationFor, type Cancellations } from './serviceChanges.ts'
 import { board, passages } from './explore.ts'
 import { start, MIN } from './time.ts'
 
@@ -29,6 +30,7 @@ export function stationEvents(
   fixes: Fixes,
   filter: BoardFilter,
   reports: BoardReport[] = [],
+  cancellations?: Cancellations,
 ): EventLine[] {
   const now = (at: number) => at >= ts - 15 * MIN && at <= ts + 180 * MIN
   if (filter === 'pass')
@@ -184,7 +186,8 @@ export function stationEvents(
       r.arr === undefined ||
       (filter === 'all' && r.dep !== undefined && (r.arrived || (r.eta ?? r.arr) < ts))
     const scheduled = dep ? r.dep : r.arr
-    const posted = dep ? r.etd : r.eta
+    const cancelled = r.cancelled || !!cancellationFor(cancellations, r.num, r.day, r.from, r.to)
+    const posted = cancelled ? undefined : dep ? r.etd : r.eta
     const at = posted ?? scheduled
     if (!scheduled || !at || !now(at)) continue
     lines.push({
@@ -198,10 +201,10 @@ export function stationEvents(
       event: dep ? 'Dep' : 'Arr',
       scheduled,
       delay: posted !== undefined ? Math.round((at - scheduled) / MIN) : undefined,
-      platform: r.platform,
+      platform: cancelled ? undefined : r.platform,
       listed: !r.reportedPlatform,
-      actual: dep ? r.departed : r.arrived,
-      cancelled: r.cancelled,
+      actual: !cancelled && (dep ? r.departed : r.arrived),
+      cancelled,
     })
   }
   return lines.sort((a, b) => a.at - b.at || a.num.localeCompare(b.num))

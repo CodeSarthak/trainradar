@@ -24,6 +24,12 @@ These [test examples](../tests/features.mjs) use a simulated report. The skipped
 6. Selecting an eligible train requests Where Is My Train status through Loko for that number and date. [Train reports](../src/core/reports.ts) older than 30 minutes are rejected on receipt. The source may have updated since the last station event. Only an observed time gets a tick. Earlier evidence can anchor a later projection as it ages. Imported regional timetables, parcel trains and external lookups have no automatic individual check.
 7. **Check reports** on a station board separately requests that station through Loko. [Board checks](../src/core/boardReports.ts) require a matching visit, origin date and schedule before a report can change a time. An event needs a dated observation before it gets a tick. The browser keeps a checked board for 15 minutes and rechecks the 45-minute limit on individual updates. A matching, [recent station event](../src/core/stationFixes.ts) can also correct the map. A cancellation at one station cannot cancel the whole journey. The [station comparison](roadmap.md#4-station-disruption-index) has stricter rules.
 
+### When the timetable is missing a departure
+
+A shared train link keeps the origin date within seven days either side of today. Invalid or older links open search so you can choose a departure. If the weekly timetable has no departure for that date, the card shows the usual route and hides movement. An explicit cancellation can still appear, including in a search for a number missing from the timetable. A manually fetched schedule alone gives no position.
+
+On a missing weekday, a checked station board can restore a run when it supplies a recent reported departure, the matching scheduled call, both route endpoints and the origin date. A matching full cancellation still takes precedence. The original weekly calendar stays unchanged.
+
 ## How much do earlier reports help?
 
 This is an **offline simulation**. We froze the 14 December 2026 timetable and historical model (`562f932751c5`). We tested departures starting 15–17 December, with completed records available through 20 December. We compared the same 241,999 intermediate arrivals on matching schedules and mapped sections. Missing pins counted as misses. We hid the target arrival and later events until after each prediction.
@@ -37,7 +43,9 @@ This is an **offline simulation**. We froze the 14 December 2026 timetable and h
 
 For the last two rows we allowed a 15-minute reporting lag. We supplied earlier recorded departures at their station coordinates. The snapshot admitted a point on 222,458 checks. The last row kept earlier evidence even across long gaps. Production coverage, signal quality and delays in delivery vary. **These percentages cannot establish live accuracy.** The archive cannot locate a moving train between stations.
 
-Of 734 archived full cancellations, 224 would have appeared as moving services on the frozen timetable. Supplying a matching simulated notice removed all 224 dated pins. This measures how the app handles a notice. It gives no information about whether a real notice arrived before departure.
+Of 734 archived full cancellations, 224 would have appeared as moving services on the frozen timetable. Supplying a matching simulated notice removed all 224 dated pins. Another 48 involved a missing weekday and 462 involved numbers absent from the timetable. The app retained all 510 additional notices without creating a moving train. This measures how the app handles a notice. It gives no information about whether a real notice arrived before departure.
+
+A separate check found 185 completed journeys with matching endpoints on weekdays missing from that timetable. Of these, 183 had a recorded origin departure. Simulating a station check one minute after departure restored all 183. Replacing the observations with forecasts restored none. These additional journeys are outside the position comparison above.
 
 [Reproduce the comparison](../scripts/README.md#check-the-installed-map-against-later-runs). With each refresh, compare coverage, missing trains and large errors alongside the headline percentage. For field checks, record the train number, origin date, location, event type and both timestamps. Check the same dated train on [NTES](https://enquiry.indianrail.gov.in/mntes/). A recent map point alone cannot confirm the actual location.
 

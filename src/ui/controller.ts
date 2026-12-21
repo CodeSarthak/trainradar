@@ -16,7 +16,6 @@ import {
   runId,
   closestDay,
   inProgress,
-  enabled,
   hiddenPosition,
   type Run,
 } from '../core/motion'
@@ -24,8 +23,9 @@ import { timeAt, sights } from '../core/sights'
 import { exampleTrains, firstView, viewingLead } from '../core/places'
 import { route, clamp } from '../core/geometry'
 import { answer, type Question, type Regions } from '../core/questions'
-import { instant, realTime, simulation, today, MIN, DAY, start } from '../core/time'
+import { instant, realTime, simulation, today, MIN, start } from '../core/time'
 import { useServiceChanges } from './useServiceChanges'
+import { lookupCancellation } from '../core/serviceChanges'
 import { useTrainReports } from './useTrainReports'
 import { useDelays } from './useDelays'
 import { useMystery } from './useMystery'
@@ -38,7 +38,7 @@ import { sheetInset, type Snap } from '../core/framing'
 import { type MapAPI, type Pose, type Camera, type MapTarget } from '../MapStage'
 import { type MapSettings } from '../palette'
 import { useServiceFilters } from './useServiceFilters'
-import { readRideOptions, journeyLink, type RideOptions } from '../core/rideLinks'
+import { readJourneyDay, readRideOptions, journeyLink, type RideOptions } from '../core/rideLinks'
 import { linkKey } from '../core/link'
 import { type LoadPhase } from '../core/transfer'
 import { prioritizeRoute } from '../core/startup'
@@ -191,12 +191,11 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   const trainPage = page.kind === 'train' ? page : undefined
   const station = page.kind === 'station' ? page.code : undefined
   const mark = page.kind === 'near' ? page.p : undefined
-  const report =
-    trainPage && !trainPage.t.external && clock.live
-      ? fixes[runId(trainPage.t, trainPage.day)]
-      : three && !journey
-        ? replayFix
-        : undefined
+  const report = useMemo(() => {
+    if (!trainPage || !clock.live) return three && !journey ? replayFix : undefined
+    const { t, day } = trainPage
+    return t.external ? lookupCancellation(t, day, updates.cancellations) : fixes[runId(t, day)]
+  }, [trainPage, clock.live, three, journey, replayFix, updates.cancellations, fixes])
   const selected = useMemo(
     () => (trainPage ? run(trainPage.t, trainPage.day, now, report) : undefined),
     [trainPage, now, report, tracks, priority],
@@ -724,7 +723,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   async function missing(n: string, runDay?: number) {
     const t = await loadSchedule(n, runDay ?? day)
     if (!t) return
-    select(t, runDay ?? closestDay(t, now))
+    select(t, runDay ?? day)
     notify('Opened the latest available timetable')
   }
   function openId(id: string) {
@@ -793,10 +792,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
       s = url.searchParams.get('station') || ''
     const t = numbered.get(n),
       iso = url.searchParams.get('date')
-    const d =
-      iso && /^\d{4}-\d\d-\d\d$/.test(iso)
-        ? Math.floor(Date.parse(iso + 'T00:00Z') / DAY)
-        : undefined
+    const d = iso === null ? undefined : readJourneyDay(iso, day)
     if (url.searchParams.has('passport')) {
       openPassport()
     } else if (url.searchParams.has('mystery')) {
@@ -804,7 +800,12 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     } else if (url.searchParams.has('delays')) {
       showDelays()
     } else if (t) {
-      select(t, d && Number.isFinite(d) && enabled(t, d) && Math.abs(d - day) < 8 ? d : undefined)
+      if (iso !== null && d === undefined) {
+        find(n)
+        notify('That date is unavailable. Choose a departure.')
+        return
+      }
+      select(t, d)
       if (url.searchParams.get('view') === '3d') {
         setPendingRide({ num: t.num, ...readRideOptions(url.searchParams, false) })
       }

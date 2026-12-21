@@ -143,6 +143,18 @@ async function features(browser, engine, width) {
       if (url.pathname.endsWith('/train/live/status') && window.syntheticTrain) {
         return Promise.resolve(Response.json(window.syntheticTrain))
       }
+      if (url.pathname.endsWith('/train/schedule') && window.syntheticNotices) {
+        const num = JSON.parse(options[0].body).train
+        return Promise.resolve(
+          Response.json({
+            train_number: num,
+            schedule: [
+              { station_code: 'SBC', departure: '18:00' },
+              { station_code: 'MYS', arrival: '21:30' },
+            ],
+          }),
+        )
+      }
       if (url.pathname.endsWith('/station/live')) {
         window.reportChecks++
         if (window.syntheticReport)
@@ -291,10 +303,20 @@ async function features(browser, engine, width) {
         ...extra,
       }
     }
+    const offDay = [numbered.get('12358'), ...numbered.values()].find(
+      (t) => t && !t.regional && !enabled(t, today(now)) && /^\d{5}$/.test(t.num),
+    )
     const notices = {
       summary: { updatedAt: stamp },
       trains: [
         change('15083', 'cancelled', 'CANCELLED'),
+        change(offDay.num, 'cancelled', 'CANCELLED'),
+        {
+          ...change('15083', 'cancelled', 'CANCELLED'),
+          trainNumber: '99999',
+          sourceStationCode: 'SBC',
+          destinationStationCode: 'MYS',
+        },
         change('11701', 'not-started', 'RESCHEDULED', {
           rescheduled: { station: { code: 'R' }, delayMinutes: 420 },
         }),
@@ -326,6 +348,43 @@ async function features(browser, engine, width) {
       { notices, map },
     )
     await page.clock.setFixedTime(new Date(now))
+    await open('?train=99999&date=2026-12-18')
+    await visible('.search-results .notice:has-text("Reported cancelled")')
+    await click('.search-results button:has-text("latest schedule for 99999")')
+    await visible('.train-title:has-text("99999")')
+    await visible('.notice:has-text("reported cancelled")')
+    assert(await loc('.actions .solid').isDisabled())
+    assert.equal(await page.locator('.dashboard-stats').count(), 0)
+    await open('?train=99998')
+    await click('.search-results button:has-text("latest schedule for 99998")')
+    await visible('.notice:has-text("Timetable only")')
+    assert(await loc('.actions .solid').isDisabled())
+    assert.equal(await page.locator('.dashboard-stats').count(), 0)
+    await snap('lookup')
+    const offDayLink = '?train=' + offDay.num + '&date=2026-12-18&view=3d'
+    await open(offDayLink)
+    await visible('.train-id:has-text("18 Dec")')
+    await visible('.notice:has-text("reported cancelled")')
+    assert(await loc('.actions .solid').isDisabled())
+    await click('.sticky-tabs button:has-text("Stats")')
+    await visible('.fact:has-text("Rail distance")')
+    assert.equal(
+      await page
+        .locator('.speed-card, .fact:has-text("Location"), .fact:has-text("Heading")')
+        .count(),
+      0,
+    )
+    await page.evaluate(() => sessionStorage.setItem('stale', '1'))
+    await open(offDayLink)
+    await visible('.train-id:has-text("18 Dec")')
+    await visible('.notice:has-text("No departure listed")')
+    assert.equal(await page.locator('.progress-line,.dashboard-stats,.stop-row.next').count(), 0)
+    assert(await loc('.actions .solid').isDisabled())
+    await snap('unlisted')
+    await page.evaluate(() => sessionStorage.removeItem('stale'))
+    await open('?train=15083&date=2026-11-31&view=3d')
+    await visible('.active-search input')
+    assert.equal(await loc('.active-search input').inputValue(), '15083')
     await open('?train=15083&date=2026-12-18')
     await visible('.notice:has-text("reported cancelled")')
     assert.equal(await page.locator('.dashboard-stats').count(), 0)

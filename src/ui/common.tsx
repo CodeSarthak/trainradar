@@ -137,6 +137,7 @@ function runSummary(r: Run, today: number) {
       : 'Past estimated arrival'
   if (r.phase === 'cancelled') return 'Cancelled'
   if (r.phase === 'changed') return 'Route changed'
+  if (r.phase === 'unlisted') return 'No scheduled run'
   if (r.fix?.unresolvedStop === r.index) return 'Departure unconfirmed'
   if (r.phase === 'stopped') return 'Expected at ' + name(r.train.stops[r.index][0])
   return r.speedKnown ? speedText(r) + ' km/h' : ''

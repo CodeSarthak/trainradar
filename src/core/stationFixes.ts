@@ -17,7 +17,6 @@ export function stationFixes(previous: Fixes, code: string, rows: BoardReport[],
       day === undefined ||
       stamp === undefined ||
       !canReport(t) ||
-      !enabled(t, day) ||
       row.cancelled ||
       (!row.departed && !row.arrived) ||
       stamp < now - 30 * MIN ||
@@ -26,6 +25,19 @@ export function stationFixes(previous: Fixes, code: string, rows: BoardReport[],
       continue
     const at = row.departed ? row.etd : row.eta
     if (at === undefined || at > Math.min(stamp, now) || at < now - 30 * MIN) continue
+    // A train can resume on a weekday missing from the historical calendar.
+    // Require an observed departure, both endpoints and the matching scheduled
+    // call. Neither an arrival nor a fresh forecast can start an extra train.
+    if (
+      !enabled(t, day) &&
+      (!row.departed ||
+        row.from !== t.stops[0][0] ||
+        row.to !== t.stops.at(-1)![0] ||
+        row.dep === undefined ||
+        at < row.dep - 5 * MIN ||
+        at >= row.dep + 1440 * MIN)
+    )
+      continue
     const epoch = (m: number) => start(day) + m * MIN
     const matches = t.stops.flatMap(([station, a, d], i) =>
       station === code &&

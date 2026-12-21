@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { applyChanges, readChanges, type Bulletin } from '../core/serviceChanges'
+import {
+  applyChanges,
+  currentCancellations,
+  readChanges,
+  type Bulletin,
+} from '../core/serviceChanges'
 import { combineReports, readNetwork, type MapReports } from '../core/networkReports'
 import { request } from '../core/reports'
 import type { Fixes } from '../core/motion'
@@ -74,12 +79,17 @@ export function useServiceChanges(
       : undefined
   const matched = useMemo(() => combineReports(local, network), [local, network])
   const minute = Math.floor(now / MIN)
+  const cancellations = useMemo(
+    () => currentCancellations(live ? bulletin : undefined, now),
+    [live, bulletin, minute],
+  )
   const fixes = useMemo(
     () => (live ? applyChanges(matched, bulletin, now) : local),
     [live, matched, bulletin, minute, local],
   )
   return {
     fixes,
+    cancellations,
     refresh,
     moreChanges,
     canRefresh,

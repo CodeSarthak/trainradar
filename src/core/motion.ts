@@ -45,7 +45,8 @@ export type Fix = {
   passed?: { code: string; minute: number }[]
 }
 export type Fixes = Record<string, Fix>
-export type Phase = 'waiting' | 'running' | 'stopped' | 'arrived' | 'cancelled' | 'changed'
+export type Phase =
+  'waiting' | 'running' | 'stopped' | 'arrived' | 'cancelled' | 'changed' | 'unlisted'
 export type Run = {
   train: Train
   id: string
@@ -112,7 +113,8 @@ export function expectedDwell(t: Train, i: number) {
   )
 }
 export const inProgress = (r: Run) => r.phase === 'running' || r.phase === 'stopped'
-export const unavailable = (r: Run) => r.phase === 'cancelled' || r.phase === 'changed'
+export const unavailable = (r: Run) =>
+  r.phase === 'cancelled' || r.phase === 'changed' || r.phase === 'unlisted'
 export const waitingForDeparture = (r: Run) =>
   r.phase === 'waiting' &&
   (r.fix?.revisedDeparture !== undefined || !!r.fix?.held || r.fix?.first !== undefined)
@@ -258,26 +260,24 @@ export function run(t: Train, day: number, ts: number, fix?: Fix): Run {
     if (mins >= times[mid * 2]) lo = mid
     else hi = mid
   }
-  // A full cancellation has no instantaneous location. Leave the itinerary
-  // at its origin for framing and hide the selected marker in the renderer.
-  const i = fix?.cancelled || fix?.changedRoute || fix?.held ? first : lo,
+  // A shared date can fall outside the inferred calendar. Keep the itinerary
+  // at the origin for framing without inventing a position or cancellation.
+  const unlisted = !fix && (t.external || !enabled(t, day))
+  const i = unlisted || fix?.cancelled || fix?.changedRoute || fix?.held ? first : lo,
     l = leg(s[i][0], s[i + 1][0])
-  const phase: Phase = fix?.cancelled
-    ? 'cancelled'
-    : fix?.changedRoute
-      ? 'changed'
-      : fix?.held || mins < times[first * 2 + 1]
-        ? 'waiting'
-        : mins >= times[last * 2]
-          ? 'arrived'
-          : mins < times[2 * i + 1]
-            ? 'stopped'
-            : 'running'
+  let phase: Phase
+  if (unlisted) phase = 'unlisted'
+  else if (fix?.cancelled) phase = 'cancelled'
+  else if (fix?.changedRoute) phase = 'changed'
+  else if (fix?.held || mins < times[first * 2 + 1]) phase = 'waiting'
+  else if (mins >= times[last * 2]) phase = 'arrived'
+  else phase = mins < times[2 * i + 1] ? 'stopped' : 'running'
   const { d, v, credible } =
     phase === 'running'
       ? traverse(t, i, mins, l.total, times, fix?.anchor, fix?.calls)
       : { d: phase === 'arrived' ? l.total : 0, v: 0, credible: true }
   const speedKnown =
+    !unlisted &&
     phase !== 'cancelled' &&
     phase !== 'changed' &&
     !fix?.held &&

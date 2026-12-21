@@ -48,7 +48,7 @@ export function TrainTitle({ r, compact = false }: { r: Run; compact?: boolean }
       <div className="body">
         <div className="train-id">
           <b className="service">{r.train.num}</b>
-          <span>{dayLabel(r.day)}</span>
+          {(!r.train.external || r.fix?.cancelled) && <span>{dayLabel(r.day)}</span>}
           {r.train.external && <span>Lookup</span>}
         </div>
         <h1>{r.train.name}</h1>
@@ -118,6 +118,7 @@ function Journey({ r }: { r: Run }) {
   const call = r.fix?.calls[when]
   const arrival = call?.arrived ? call.arrival : undefined
   const cancelled = r.phase === 'cancelled'
+  const unlisted = r.phase === 'unlisted'
   const revised = r.fix?.revisedDeparture
   const fromMinute = revised === undefined ? stops[first][2] : r.times[2 * first + 1]
   const toMinute = revised === undefined ? stops[last][1] : r.times[2 * last]
@@ -147,6 +148,19 @@ function Journey({ r }: { r: Run }) {
     (inProgress(r) || justFinished || waitingForNewTime)
   return (
     <>
+      {unlisted && (
+        <p className="notice">
+          <TriangleAlert size={16} />
+          <span>
+            {t.external
+              ? 'Timetable only. Running status unknown.'
+              : 'No departure listed for ' + dayLabel(r.day) + '.'}{' '}
+            <a href={enquiryUrl} target="_blank" rel="noreferrer">
+              Check NTES
+            </a>
+          </span>
+        </p>
+      )}
       {cancelled && (
         <p className="notice">
           <TriangleAlert size={16} />{' '}
@@ -301,14 +315,16 @@ function Journey({ r }: { r: Run }) {
           </span>
         </button>
       )}
-      {a.updates.unavailable && !cancelled && a.clock.live && (
+      {a.updates.unavailable && !cancelled && !unlisted && a.clock.live && (
         <p className="notice">
           <TriangleAlert size={16} />
           Service changes may be missing. Check NTES.
         </p>
       )}
       <div className="report">
-        {r.fix?.bulletin ? (
+        {unlisted ? (
+          <span>Usual route and times only</span>
+        ) : r.fix?.bulletin ? (
           <span className="report-source">
             {revised !== undefined
               ? r.phase === 'waiting'
@@ -364,11 +380,9 @@ function Journey({ r }: { r: Run }) {
                 ? 'Time preview'
                 : t.regional
                   ? 'Regional timetable'
-                  : t.external
-                    ? 'Fetched schedule'
-                    : failure
-                      ? 'No fresh report · estimated'
-                      : 'Estimated · timetable & past runs'}
+                  : failure
+                    ? 'No fresh report · estimated'
+                    : 'Estimated · timetable & past runs'}
             </span>
           </>
         )}
@@ -390,6 +404,14 @@ function Journey({ r }: { r: Run }) {
     </>
   )
 }
+function clockHeading(r: Run, recent: boolean) {
+  if (r.phase === 'unlisted') return r.train.external ? 'Unavailable' : 'Unlisted'
+  if (r.phase === 'cancelled') return 'Cancelled'
+  if (r.phase === 'changed') return 'Changed'
+  if (r.fix?.held) return 'On hold'
+  return recent ? 'Running' : 'Expected'
+}
+
 function StopTable({ r }: { r: Run }) {
   const a = useApp()
   const stops = r.train.stops
@@ -413,17 +435,7 @@ function StopTable({ r }: { r: Run }) {
       <div className="stops-caption">
         <span>{stops.length} stations</span>
         <span>Schedule</span>
-        <span>
-          {r.phase === 'cancelled'
-            ? 'Cancelled'
-            : r.phase === 'changed'
-              ? 'Changed'
-              : r.fix?.held
-                ? 'On hold'
-                : recent
-                  ? 'Running'
-                  : 'Expected'}
-        </span>
+        <span>{clockHeading(r, recent)}</span>
       </div>
       {startRow > 0 && (
         <button className="more earlier" onClick={() => setPast(true)}>

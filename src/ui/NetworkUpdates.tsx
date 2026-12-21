@@ -16,7 +16,7 @@ export function NetworkUpdates() {
   const projected = a.all.filter(({ fix }) => fix?.network && !fresh(fix, a.now)).length
   const time = (ms: number) => (today(ms) === a.day ? '' : dayLabel(today(ms)) + ' · ') + clock(ms)
   const stamp = updates.mapAt
-  const changes = Object.values(a.fixes)
+  const known = Object.values(a.fixes)
     .filter(
       (f) =>
         f.day === a.day &&
@@ -27,7 +27,27 @@ export function NetworkUpdates() {
           f.last !== undefined ||
           f.revisedDeparture !== undefined),
     )
-    .sort((x, y) => x.number.localeCompare(y.number))
+    .map((f) => ({
+      number: f.number,
+      title: numbered.get(f.number)?.name ?? 'Service update',
+      label: f.cancelled
+        ? 'Cancelled'
+        : f.held
+          ? 'On hold'
+          : f.changedRoute === 'diverted'
+            ? 'Diverted'
+            : f.revisedDeparture
+              ? 'Now ' + clock(f.revisedDeparture)
+              : 'Shortened',
+    }))
+  const extra = [...updates.cancellations.values()]
+    .filter((n) => n.day === a.day && !numbered.has(n.number))
+    .map((n) => ({
+      number: n.number,
+      title: n.from && n.to ? n.from + ' → ' + n.to : 'Outside timetable',
+      label: 'Cancelled',
+    }))
+  const changes = [...known, ...extra].sort((x, y) => x.number.localeCompare(y.number))
   return (
     <div className="network-coverage">
       <div className="split">
@@ -60,35 +80,23 @@ export function NetworkUpdates() {
       {!!changes.length && (
         <details>
           <summary>{numberFormat(changes.length)} changes to today’s departures</summary>
-          {changes.slice(0, limit).map((f) => {
-            const t = numbered.get(f.number)
-            const label = f.cancelled
-              ? 'Cancelled'
-              : f.held
-                ? 'On hold'
-                : f.changedRoute === 'diverted'
-                  ? 'Diverted'
-                  : f.revisedDeparture
-                    ? 'Now ' + clock(f.revisedDeparture)
-                    : 'Shortened'
-            return (
-              t && (
-                <button
-                  className="changed-service"
-                  key={f.number}
-                  onClick={() => {
-                    a.show(undefined)
-                    a.select(t, f.day)
-                  }}
-                >
-                  <b>{f.number}</b>
-                  <span>{t.name}</span>
-                  <strong>{label}</strong>
-                  <ChevronRight size={13} />
-                </button>
-              )
-            )
-          })}
+          {changes.slice(0, limit).map(({ number, title, label }) => (
+            <button
+              className="changed-service"
+              key={number}
+              onClick={() => {
+                a.show(undefined)
+                const t = numbered.get(number)
+                if (t) a.select(t, a.day)
+                else a.find(number)
+              }}
+            >
+              <b>{number}</b>
+              <span>{title}</span>
+              <strong>{label}</strong>
+              <ChevronRight size={13} />
+            </button>
+          ))}
           {changes.length > limit && (
             <button className="text-btn" onClick={() => setLimit((n) => n + 12)}>
               Show more

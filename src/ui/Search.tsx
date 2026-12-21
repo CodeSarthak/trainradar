@@ -18,6 +18,7 @@ import { clock, dayLabel, duration, MIN, today } from '../core/time'
 import { stationMatches, search, between } from '../core/explore'
 import { useApp } from './controller'
 import { Back, Heading, Hint, Row, StationRow, More } from './common'
+import { enquiryUrl } from './detailParts'
 
 export function HomeSearch() {
   const a = useApp()
@@ -91,6 +92,12 @@ export function FindPanel() {
     [term, a.running, question],
   )
   const exact = hits.find((t) => t.num.toLowerCase() === term.toLowerCase())
+  const missingNotices =
+    !exact && /^\d{5}[A-Z]?$/i.test(term)
+      ? [...a.updates.cancellations.values()]
+          .filter((n) => n.number === term.toUpperCase())
+          .sort((x, y) => y.day - x.day)
+      : []
   // A normal search prefers an active or upcoming departure. Keep a dated
   // exception visible so searching a cancelled number doesn't silently show tomorrow.
   const notices =
@@ -204,6 +211,17 @@ export function FindPanel() {
           </>
         ) : (
           <>
+            {missingNotices.map((n) => (
+              <p className="notice" key={n.day}>
+                <span>
+                  {n.number} · {dayLabel(n.day)} · Reported cancelled
+                  {n.from && n.to ? ' · ' + n.from + ' → ' + n.to : ''}.{' '}
+                  <a href={enquiryUrl} target="_blank" rel="noreferrer">
+                    Check NTES
+                  </a>
+                </span>
+              </p>
+            ))}
             {exact &&
               notices.map((f) => (
                 <Row
@@ -247,7 +265,7 @@ export function FindPanel() {
               </>
             )}
             {!a.complete && <p className="note">Loading the rest of the timetable…</p>}
-            {a.complete && !places.length && !hits.length && (
+            {a.complete && !places.length && !hits.length && !missingNotices.length && (
               <Hint icon={<Search />} title="No matches in the timetable">
                 Try a station code like SBC, a five-digit number, or “fastest train in Goa”.
               </Hint>
