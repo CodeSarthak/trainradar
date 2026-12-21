@@ -5,6 +5,7 @@ import {
   readChanges,
   type Bulletin,
 } from '../core/serviceChanges'
+import { readArrivals, applyArrivals } from '../core/arrivals'
 import { combineReports, readNetwork, type MapReports } from '../core/networkReports'
 import { request } from '../core/reports'
 import type { Fixes } from '../core/motion'
@@ -21,7 +22,8 @@ export function useServiceChanges(
 ) {
   const [bulletin, setBulletin] = useState<Bulletin>()
   const [network, setNetwork] = useState<MapReports>()
-  const [failure, setFailure] = useState({ changes: false, map: false })
+  const [arrivals, setArrivals] = useState<Fixes>()
+  const [failure, setFailure] = useState({ changes: false, map: false, arrivals: false })
   const [loading, setLoading] = useState(0)
   const [checked, setChecked] = useState(0)
   const started = useRef({ changes: false, map: false })
@@ -54,6 +56,14 @@ export function useServiceChanges(
         })
         .catch(() => setFailure((prev) => ({ ...prev, map: true })))
         .finally(done)
+      setLoading((n) => n + 1)
+      void request('live/trains?status=arrived')
+        .then((raw) => {
+          setArrivals(readArrivals(raw, Date.now(), arrivals))
+          setFailure((prev) => ({ ...prev, arrivals: false }))
+        })
+        .catch(() => setFailure((prev) => ({ ...prev, arrivals: true })))
+        .finally(done)
     }
   }
   useEffect(() => {
@@ -84,8 +94,8 @@ export function useServiceChanges(
     [live, bulletin, minute],
   )
   const fixes = useMemo(
-    () => (live ? applyChanges(matched, bulletin, now) : local),
-    [live, matched, bulletin, minute, local],
+    () => (live ? applyArrivals(applyChanges(matched, bulletin, now), arrivals) : local),
+    [live, matched, bulletin, minute, local, arrivals],
   )
   return {
     fixes,
@@ -101,6 +111,7 @@ export function useServiceChanges(
       (failure.changes ||
         !!bulletin?.incomplete ||
         (!!bulletin && now - bulletin.issued > 30 * MIN)),
+    arrivalsUnavailable: live && failure.arrivals,
     mapUnavailable: live && (failure.map || (!!network && now - network.issued > 30 * MIN)),
   }
 }

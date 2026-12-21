@@ -70,6 +70,7 @@ export function NetworkUpdates() {
       {stamp && <p>Map · {time(stamp)} IST</p>}
       {updates.noticesAt && <p>Service changes · {time(updates.noticesAt)} IST</p>}
       {updates.mapUnavailable && <p>Some positions may be out of date.</p>}
+      {updates.arrivalsUnavailable && <p>Some completed trains may still appear.</p>}
       {updates.moreChanges ? (
         <button className="text-btn" onClick={updates.moreChanges} disabled={updates.loading}>
           Load more service changes
