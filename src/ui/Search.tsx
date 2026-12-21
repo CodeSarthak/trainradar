@@ -8,6 +8,7 @@ import {
   MapPin,
   Route,
   Search,
+  Sunrise,
   X,
   LoaderCircle,
 } from 'lucide-react'
@@ -15,7 +16,7 @@ import { numberQuery, parseQuestion } from '../core/questions'
 import { Suggestions, QuestionResults } from './Questions'
 import { name, numbered } from '../core/catalog'
 import { clock, dayLabel, duration, MIN, today } from '../core/time'
-import { stationMatches, search, between } from '../core/explore'
+import { stationMatches, search, between, byBreakfast } from '../core/explore'
 import { useApp } from './controller'
 import { Back, Heading, Hint, Row, StationRow, More } from './common'
 import { enquiryUrl } from './detailParts'
@@ -302,6 +303,7 @@ export function Between() {
   const [term, setTerm] = useState('')
   const [limit, setLimit] = useState(15)
   const [sort, setSort] = useState(false)
+  const wake = a.page.kind === 'between' && !!a.page.wake && !!from && !to
   const list = useMemo(
     () => (from && to ? between(from, to, a.now, a.fixes) : []),
     [from, to, a.fixes, Math.floor(a.now / MIN)],
@@ -370,11 +372,24 @@ export function Between() {
       </div>
       {editing ? (
         <div className="rows">
+          {editing === 'to' && from && !term && (
+            <button
+              className="wide-link"
+              onClick={() => {
+                setEditing(undefined)
+                a.setPage({ kind: 'between', a: from, wake: true })
+              }}
+            >
+              <Sunrise size={17} /> By breakfast <ChevronRight size={16} />
+            </button>
+          )}
           {(term ? results : cities.map((c) => c[1])).map((c) => (
             <StationRow code={c} action={set} key={c} />
           ))}
           {term && !results.length && <Hint>No stations match this name.</Hint>}
         </div>
+      ) : wake ? (
+        <Breakfast from={from} />
       ) : (
         <>
           <Heading title={list.length + ' direct trains'}>
@@ -411,6 +426,44 @@ export function Between() {
             <Hint title="No direct trains">Try another terminal in the same city.</Hint>
           )}
         </>
+      )}
+    </>
+  )
+}
+
+function Breakfast({ from }: { from: string }) {
+  const a = useApp()
+  const [limit, setLimit] = useState(15)
+  const [sort, setSort] = useState(false)
+  const day = today(a.now)
+  const list = useMemo(() => byBreakfast(from, day), [from, day, a.complete])
+  return (
+    <>
+      <Heading title={list.length + ' places by breakfast'}>
+        <button className="text-btn" onClick={() => setSort(!sort)}>
+          {sort ? 'By arrival' : 'Major stations'}
+          <ArrowDownUp size={13} />
+        </button>
+      </Heading>
+      <p className="note">
+        Board on {dayLabel(day)} from 20:00, arrive 05:00–09:00 next day · Direct trains · Scheduled
+        times, IST
+      </p>
+      {list.length ? (
+        <div className="rows">
+          {(sort ? list : [...list].sort((a, b) => b.calls - a.calls)).slice(0, limit).map((w) => (
+            <StationRow
+              key={w.code}
+              code={w.code}
+              detail={`${clock(w.leave)} → ${clock(w.arrive)} · ${w.t.num} ${w.t.name}`}
+              meta={duration((w.arrive - w.leave) / MIN)}
+              action={() => a.select(w.t, w.day)}
+            />
+          ))}
+          <More count={list.length - limit} onClick={() => setLimit((l) => l + 15)} />
+        </div>
+      ) : (
+        <Hint title="No overnight trains">Try a bigger station nearby.</Hint>
       )}
     </>
   )
