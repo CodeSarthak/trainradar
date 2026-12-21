@@ -1,16 +1,25 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { load } from './data.mjs'
-import { numbered, point } from '../src/core/catalog.ts'
+import {
+  numbered,
+  point,
+  asof,
+  stationTrains,
+  makeTrain,
+  serviceCount,
+  inTimetable,
+} from '../src/core/catalog.ts'
 import { route, km, along, nearestOn } from '../src/core/geometry.ts'
 import { applyArrivals, readArrivals } from '../src/core/arrivals.ts'
 import { combineReports, readNetwork } from '../src/core/networkReports.ts'
 import { readReport, supersedes } from '../src/core/reports.ts'
 import { applyChanges, readChanges } from '../src/core/serviceChanges.ts'
-import { active, distanceCovered, run, runId, recentEvent } from '../src/core/motion.ts'
+import { active, distanceCovered, run, runId, recentEvent, enabled } from '../src/core/motion.ts'
+import { applyServiceWindows, snapshotNumber } from '../src/core/serviceWindows.ts'
 import { applyServiceCalendar } from '../src/core/serviceCalendar.ts'
 import { stationEvents } from '../src/core/board.ts'
-import { board } from '../src/core/explore.ts'
+import { board, search } from '../src/core/explore.ts'
 import { dayString, MIN, start, today } from '../src/core/time.ts'
 
 load()
@@ -388,5 +397,274 @@ test('planned cancellations leave a board entry, while dated reports take preced
   ]) {
     const live = { ...estimate, ...extra }
     assert.equal(applyServiceCalendar({ [id]: live }, undefined, now)[id], live)
+  }
+})
+
+test('an arrival delay cannot backdate departure past the following booked call', () => {
+  const t = numbered.get('14813')
+  const i = t.stops.findIndex(([code]) => code === 'CKS')
+  const tr = route(t)
+  const { time, read } = observation(
+    t.num,
+    1141,
+    0,
+    15,
+    'CKS',
+    tr.starts[i],
+    'CHNN',
+    tr.starts[i + 1],
+  )
+  const f = read()
+  assert.ok(f?.network)
+  assert.equal(f.stamp, time)
+  assert.equal(f.times[2 * i + 1], 1141)
+  assert.equal(f.eventStamp, undefined)
+  assert.equal(run(t, day, time, f).index, i)
+})
+
+test(
+  'a train number changes on the correct origin date in each direction',
+  { skip: asof !== '2026-12-20' },
+  () => {
+    for (const [oldNum, newNum, date] of [
+      ['53261', '63261', '2026-12-19'],
+      ['53262', '63262', '2026-12-20'],
+    ]) {
+      const first = today(Date.parse(date)),
+        old = numbered.get(oldNum),
+        current = numbered.get(newNum)
+      assert.equal(old.replacedBy, newNum)
+      assert.equal(current.previousNumber, oldNum)
+      assert.equal(current.motionClass, 'MEMU')
+      assert.equal(current.stops, old.stops)
+      assert.notEqual(current.times, old.times)
+      assert.equal(snapshotNumber(newNum, asof), oldNum)
+      assert.equal(snapshotNumber(newNum, '2026-12-21'), newNum)
+      assert.equal(inTimetable(old), false)
+      assert.equal(inTimetable(current), true)
+      const origin = old.stops[0][0]
+      // Buxar was also served by the two limited specials.
+      const retired = ['53261', '53262', '09151', '09152']
+      assert.equal(
+        serviceCount(origin),
+        stationTrains.get(origin).filter((t) => !retired.includes(t.num)).length,
+      )
+      assert.equal(search(oldNum, new Set([newNum]))[0].num, newNum)
+      assert.ok(search(oldNum, new Set()).some((t) => t.num === newNum))
+      for (const d of [first - 1, first, first + 1]) {
+        const ts = start(d) + (old.times[1] + 20) * MIN
+        const pins = active(ts, {}).filter((r) => [newNum, oldNum].includes(r.train.num))
+        assert.deepEqual(
+          pins.map((r) => r.train.num),
+          [d < first ? oldNum : newNum],
+        )
+        assert.equal(enabled(current, d), d >= first)
+        assert.equal(enabled(old, d), d < first)
+        const boardAtOrigin = stationEvents(old.stops[0][0], ts - 30 * MIN, {}, 'depart').filter(
+          (r) => [newNum, oldNum].includes(r.num),
+        )
+        assert.deepEqual(
+          boardAtOrigin.map((r) => r.num),
+          [d < first ? oldNum : newNum],
+        )
+      }
+    }
+  },
+)
+
+test(
+  'a limited special can finish an overnight trip without repeating the next week',
+  { skip: asof !== '2026-12-20' },
+  () => {
+    for (const [num, last] of [
+      ['09151', '2026-12-11'],
+      ['09152', '2026-12-13'],
+    ]) {
+      const t = numbered.get(num),
+        d = today(Date.parse(last))
+      assert.ok(enabled(t, d))
+      assert.ok(!enabled(t, d + 7))
+      assert.equal(run(t, d, start(d + 1)).phase, 'running')
+      assert.equal(run(t, d + 7, start(d + 8)).phase, 'unlisted')
+    }
+  },
+)
+test('a new snapshot, different route or native replacement cannot inherit old service windows', () => {
+  const scheduled = () =>
+    makeTrain([
+      '53261',
+      'FUT-BXR PASSENGER',
+      'PAS',
+      127,
+      [
+        ['FUT', 1020, 1020],
+        ...Array.from({ length: 31 }, (_, k) => ['BKG', 1030 + k * 10, 1031 + k * 10]),
+        ['BXR', 1435, 1435],
+      ],
+      [],
+    ])
+  const source = scheduled()
+  const table = new Map([[source.num, source]])
+  const data = '2026-12-20'
+  assert.deepEqual(applyServiceWindows('2026-12-21', table, makeTrain), [])
+  assert.equal(source.lastDay, undefined)
+  table.set('63261', { ...source, num: '63261', cat: 'MEMU' })
+  assert.deepEqual(applyServiceWindows(data, table, makeTrain), [])
+  assert.equal(source.replacedBy, undefined)
+  table.delete('63261')
+  source.stops[0][0] = 'PNBE'
+  assert.deepEqual(applyServiceWindows(data, table, makeTrain), [])
+  assert.equal(source.lastDay, undefined)
+  source.stops[0][0] = 'FUT'
+  const [current] = applyServiceWindows(data, table, makeTrain)
+  assert.equal(current.num, '63261')
+  assert.equal(current.firstDay, source.lastDay + 1)
+  assert.ok(enabled(source, source.lastDay) && !enabled(current, source.lastDay))
+  assert.ok(enabled(current, current.firstDay) && !enabled(source, current.firstDay))
+})
+
+test('a bounded terminal mileage conflict needs the actual terminal and full route evidence', () => {
+  const t = numbered.get('75263'),
+    id = runId(t, day)
+  const [lng, lat] = point('SHC')
+  const ts = at(1205)
+  const row = {
+    train_no: t.num,
+    start_date: dayString(day),
+    status: 'arrived',
+    from: 'BHGJ',
+    to: 'SHC',
+    cur_stn: 'SHC',
+    at_station: true,
+    lat,
+    lng,
+    departs_at: iso(at(990)),
+    arrives_at: iso(at(1200)),
+    source_updated_at: iso(at(1183)),
+    ended_at: iso(at(1187)),
+    km: 79,
+  }
+  const check = (patch) => readArrivals({ runs: [{ ...row, ...patch }] }, ts)
+  const end = check({})
+  assert.equal(run(t, day, ts).phase, 'running')
+  assert.ok(end[id]?.completed)
+  assert.equal(end[id]?.eventStamp, undefined)
+  assert.equal(run(t, day, ts, end[id]).phase, 'arrived')
+  for (const bad of [
+    { from: undefined },
+    { to: undefined },
+    { lat: undefined },
+    { lng: 'bad' },
+    { lat: lat + 0.02 },
+    { at_station: false },
+    { at_station: 1 },
+    { km: 70 },
+    { km: -1 },
+    { cur_stn: 'KKNH' },
+    { arrives_at: undefined },
+    { arrives_at: iso(at(1300)) },
+    { source_updated_at: iso(at(1168)) },
+  ])
+    assert.deepEqual(check(bad), {})
+})
+
+test('an ended feed row at an intermediate stop cannot retire a running train', () => {
+  for (const [number, code] of [
+    ['77605', 'BMO'],
+    ['63275', 'MKA'],
+    ['15468', 'SGUJ'],
+  ]) {
+    const t = numbered.get(number),
+      [lng, lat] = point(code)
+    const now = at(t.stops.at(-1)[1] - 10)
+    const row = {
+      train_no: t.num,
+      start_date: dayString(day),
+      status: 'arrived',
+      from: t.stops[0][0],
+      to: t.stops.at(-1)[0],
+      cur_stn: code,
+      at_station: true,
+      lat,
+      lng,
+      departs_at: iso(at(t.stops[0][2])),
+      arrives_at: iso(at(t.stops.at(-1)[1])),
+      source_updated_at: iso(now - MIN),
+      ended_at: iso(now),
+      km: route(t).total,
+    }
+    assert.deepEqual(readArrivals({ runs: [row] }, now), {})
+  }
+})
+
+test('temporary terminals preserve the operating section, respect later evidence and expire', () => {
+  for (const [num, reverse] of [
+    ['15463', false],
+    ['15468', false],
+    ['15464', true],
+    ['15467', true],
+  ]) {
+    const t = numbered.get(num),
+      id = runId(t, day),
+      i = t.stops.findIndex(([s]) => s === 'SGUJ')
+    const now = at(reverse ? t.times[1] + 5 : t.times[2 * i] + 5)
+    const fixes = applyServiceCalendar({}, undefined, now),
+      fix = fixes[id]
+    assert.ok(fix.plannedRoute && !fix.cancelled && !fix.bulletin)
+    assert.equal(reverse ? fix.first : fix.last, i)
+    const hdb = reverse ? 0 : t.stops.length - 1
+    assert.ok(fix.calls[hdb].skipped)
+    assert.ok(!fix.calls[i].skipped)
+    assert.ok(
+      stationEvents('HDB', at(t.stops[hdb][1] - 5), fixes, 'all').some(
+        (e) => e.num === num && e.cancelled,
+      ),
+    )
+    assert.equal(run(t, day, now, fix).phase, reverse ? 'waiting' : 'arrived')
+    assert.ok(!active(now, fixes).some((r) => r.id === id))
+    const operating = at(reverse ? t.times[2 * i + 1] + 5 : t.times[1] + 5)
+    assert.ok(active(operating, fixes).some((r) => r.id === id))
+    const observed = {
+      ...fix,
+      first: undefined,
+      last: undefined,
+      calls: [],
+      plannedRoute: undefined,
+      network: true,
+      eventIndex: reverse ? 0 : i + 1,
+      times: t.times,
+    }
+    assert.equal(applyServiceCalendar({ [id]: observed }, undefined, now)[id], observed)
+    const continued = {
+      ...observed,
+      eventIndex: i,
+      calls: t.stops.map((_, j) =>
+        j === i ? (reverse ? { arrived: true } : { departed: true }) : {},
+      ),
+    }
+    assert.equal(applyServiceCalendar({ [id]: continued }, undefined, now)[id], continued)
+    const inside = { ...observed, eventIndex: reverse ? i + 1 : i - 1 }
+    const limited = applyServiceCalendar({ [id]: inside }, undefined, now)[id]
+    assert.ok(limited.network && limited.calls[hdb].skipped && !limited.plannedRoute)
+    assert.equal(inside.calls.length, 0)
+    const reinstated = {
+      issued: now,
+      entries: new Map([[id, { until: now + MIN, status: 'REINSTATED' }]]),
+    }
+    assert.equal(applyServiceCalendar({}, reinstated, now)[id], undefined)
+    const first = today(Date.parse(reverse ? '2026-12-18' : '2026-12-17'))
+    assert.equal(
+      applyServiceCalendar({}, undefined, start(first - 1))[runId(t, first - 1)],
+      undefined,
+    )
+    const firstRun = applyServiceCalendar({}, undefined, start(first))
+    assert.ok(firstRun[runId(t, first)]?.plannedRoute)
+    assert.ok(
+      active(operating - (day - first) * 1440 * MIN, firstRun).some(
+        (r) => r.id === runId(t, first),
+      ),
+    )
+    assert.ok(fixes[runId(t, day + 1)]?.plannedRoute)
+    assert.equal(fixes[runId(t, day + 2)], undefined)
   }
 })

@@ -1,5 +1,5 @@
 import { type CSSProperties } from 'react'
-import { name, stations, stationRole, stationTrains, numberFormat } from '../core/catalog'
+import { name, stations, stationRole, serviceCount, numberFormat } from '../core/catalog'
 import { stationAlbum } from '../core/photos'
 import { Cover } from './Photos'
 
@@ -80,7 +80,7 @@ export function Nameboard({ code }: { code: string }) {
 export function StationSign({ code }: { code: string }) {
   const images = stationAlbum(code)
   const [, , , zone, division, state, , , grade] = stations[code]
-  const services = stationTrains.get(code)?.length || 0
+  const services = serviceCount(code)
   const type = stationRole(code)
   const area = [
     state,

@@ -90,7 +90,8 @@ export const brand = 'TrainRadar'
 const initialPage = (): Page => ({ kind: 'explore' })
 export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   const tracks = phase === 'ready'
-  const hasRails = (num: string) => tracks || !!priority?.includes(linkKey(num) || '')
+  const hasRails = (num: string) =>
+    tracks || !!priority?.includes(linkKey(numbered.get(num)?.previousNumber ?? num) || '')
   const complete = phase !== 'preview' && phase !== 'offline'
   const [page, setPage] = useState<Page>(initialPage)
   const passport = usePassport(page.kind === 'passport', tracks)

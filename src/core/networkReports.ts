@@ -182,11 +182,15 @@ function mapFix(row: unknown[], stamp: number, issued: number, now: number): Fix
   // a moving point. The delay is still an estimate, not an actual event.
   const departure = t.stops[i][2] + delay
   const elapsed = minute - departure
+  // A reused arrival delay can imply a departure so early that the train
+  // would already have left the next station. Keep the observed clock in
+  // that case, with one minute for the provider's clock precision.
+  const toNextDeparture = t.times[2 * i + 3] - t.times[2 * i + 1]
   const useDeparture =
     origin &&
     departed &&
     elapsed >= 0 &&
-    elapsed <= 30 &&
+    elapsed <= Math.min(30, toNextDeparture + 1) &&
     next === t.stops[i + 1][0] &&
     departure >= t.stops[0][2]
   const delta = (useDeparture ? departure : minute) - at

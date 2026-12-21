@@ -3,6 +3,7 @@ import { installRails, type Rails } from './geometry'
 import { expand, type LoadPhase, type Packed } from './transfer'
 import { linkKey, mergeLink, mergeRails, type LinkData } from './link'
 import { adventures } from './rides'
+import { snapshotNumber } from './serviceWindows'
 
 type Snapshot = { asof: string; version: string; timetable: number[]; tracks: number[] }
 type Report = (phase: LoadPhase, priority?: readonly string[]) => void
@@ -113,7 +114,8 @@ export async function boot(progress: Report, percent: (n: number) => void) {
   // Selecting a train during the national download gets the same fast
   // path as a direct link. A late extract must never replace the full map.
   function request(num: string) {
-    const key = linkKey(num)
+    const source = snapshotNumber(num, meta.asof)
+    const key = linkKey(source)
     if (!key) return
     if (ready.has(key) || phase === 'ready') return Promise.resolve(true)
     if (pending.has(key)) return pending.get(key)
@@ -126,7 +128,7 @@ export async function boot(progress: Report, percent: (n: number) => void) {
             complete() ||
             data.version !== version ||
             data.network.asof !== meta.asof ||
-            !data.network.trains.some((t) => t[0] === num)
+            !data.network.trains.some((t) => t[0] === source)
           )
             return
           if (phase === 'preview' || phase === 'offline')

@@ -308,6 +308,14 @@ function changedFix(t: Train, n: Notice, issued: number, prev?: Fix): Fix | unde
   const usable =
     prev && !prev.changedRoute && (index === undefined || (index >= first && index <= last))
   const source = usable ? prev : base
+  return limitRoute(t, source, n.first, n.last)
+}
+
+// Share call numbering and boundary clocks between reported and planned
+// changes. Neither source can move a pin into the cancelled section.
+export function limitRoute(t: Train, source: Fix, from?: number, to?: number): Fix {
+  const first = from ?? 0,
+    last = to ?? t.stops.length - 1
   const times = source.times.slice()
   const calls = t.stops.map((_, i) =>
     i < first || i > last ? { skipped: true } : (source.calls[i] ?? {}),
@@ -315,7 +323,7 @@ function changedFix(t: Train, n: Notice, issued: number, prev?: Fix): Fix | unde
   // A new source has no arrival, a new terminal has no onward departure.
   times[first * 2] = times[first * 2 + 1]
   times[last * 2 + 1] = times[last * 2]
-  return { ...source, first: n.first, last: n.last, times, calls }
+  return { ...source, first: from, last: to, times, calls }
 }
 
 export function applyChanges(fixes: Fixes, feed: Bulletin | undefined, now: number): Fixes {
