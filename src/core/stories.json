@@ -1,5 +1,5 @@
 {
-  "reviewed": "2026-12-17",
+  "reviewed": "2026-12-19",
   "sources": {
     "terminus": {
       "publisher": "UNESCO",
@@ -168,6 +168,38 @@
     "duronto": {
       "publisher": "Ministry of Railways",
       "url": "https://www.pib.gov.in/newsite/erelcontent.aspx?lang=2&reg=48&relid=62925"
+    },
+    "ranee": {
+      "publisher": "Railways of the Raj",
+      "url": "https://railwaysofraj.blogspot.com/2010/09/history-of-railways-from-bombay-to-rest_20.html"
+    },
+    "udn": {
+      "publisher": "The Free Press Journal",
+      "url": "https://www.freepressjournal.in/business/first-textile-parcel-special-train-flagged-off-from-surat-in-gujarat-to-bihar"
+    },
+    "chm": {
+      "publisher": "The Free Press Journal",
+      "url": "https://www.freepressjournal.in/corporate-gallery/wrs-mumbai-division-achieves-a-milestone-in-freight-loading"
+    },
+    "bardoli": {
+      "publisher": "Press Information Bureau",
+      "url": "https://www.pib.gov.in/newsite/printrelease.aspx?relid=153068&reg=48&lang=2"
+    },
+    "decker": {
+      "publisher": "DeshGujarat",
+      "url": "https://deshgujarat.com/2023/07/17/mumbai-surat-flying-ranee-train-loses-double-decker-coaches-after-4-decades/"
+    },
+    "suratgst": {
+      "publisher": "Press Information Bureau",
+      "url": "https://www.pib.gov.in/FactsheetDetails.aspx?Id=150341&reg=3&lang=2"
+    },
+    "smc": {
+      "publisher": "Surat Municipal Corporation",
+      "url": "https://www.suratmunicipal.gov.in/thecity/history"
+    },
+    "fort": {
+      "publisher": "Surat Municipal Corporation",
+      "url": "https://www.suratmunicipal.gov.in/Services/SuratFortHome"
     }
   },
   "stories": [
@@ -756,6 +788,102 @@
       ],
       "text": "The Tripura Sundari Express set off from here for New Delhi on its first run on 31 July 2016.",
       "source": "tripura"
+    },
+    {
+      "stations": [
+        "ST"
+      ],
+      "source": "ranee",
+      "text": "At this station on 1 May 1937, a train was given a royal name: “I name you Flying Ranee, Queen of the West Coast.”",
+      "train": "12922"
+    },
+    {
+      "stations": [
+        "URN"
+      ],
+      "source": "virarkars",
+      "text": "Western Railway’s forerunner, the BB&CI, began by building 29 miles of broad-gauge track from Ankleshwar to here at Utran."
+    },
+    {
+      "stations": [
+        "UDN"
+      ],
+      "source": "udn",
+      "text": "In September 2021, a special train of 25 wagons carried Surat’s textiles from the Udhna goods shed to Patna and Muzaffarpur."
+    },
+    {
+      "stations": [
+        "CHM"
+      ],
+      "source": "chm",
+      "text": "Chalthan loaded Surat’s 100th textile train on 8 February 2022. It was bound for Sankrail in West Bengal."
+    },
+    {
+      "stations": [
+        "BIY"
+      ],
+      "source": "bardoli",
+      "text": "Vallabhbhai Patel led Bardoli’s no-tax campaign in 1928. It covered 92 villages and 87,000 peasants."
+    },
+    {
+      "trains": [
+        "12921",
+        "12922"
+      ],
+      "via": [
+        "MMCT",
+        "ST"
+      ],
+      "source": "decker",
+      "text": "The Flying Ranee to and from Surat took on double-decker coaches in December 1979. It gave them up in 2023."
+    },
+    {
+      "trains": [
+        "19255",
+        "19256"
+      ],
+      "via": [
+        "ST",
+        "MHV"
+      ],
+      "source": "suratgst",
+      "text": "Surat’s diamond workers come mainly from Saurashtra. This train links the city with Mahuva, in that region."
+    },
+    {
+      "trains": [
+        "12935",
+        "12936"
+      ],
+      "via": [
+        "BDTS",
+        "ST"
+      ],
+      "source": "suratgst",
+      "text": "Surat’s zari thread trade involves well over a lakh people. About 70 per cent of them are women who operate machines."
+    },
+    {
+      "trains": [
+        "22827",
+        "22828"
+      ],
+      "via": [
+        "ST",
+        "PURI"
+      ],
+      "source": "smc",
+      "text": "Surat got its railway station in 1860. The city’s own timeline records a new one being built in 1952."
+    },
+    {
+      "trains": [
+        "19057",
+        "19058"
+      ],
+      "via": [
+        "ST",
+        "MAJN"
+      ],
+      "source": "fort",
+      "text": "In 1514 the Portuguese traveller Barbosa described Surat as a very important seaport, visited by many ships."
     }
   ]
 }
