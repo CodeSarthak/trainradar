@@ -35,7 +35,7 @@ function Panel() {
     const delta = first.current.y - e.clientY
     if (!first.current.dragged && Math.abs(delta) < 4) return
     first.current.dragged = true
-    drag(clamp(mobileInset + delta, 84, a.size.height - 50))
+    drag(clamp(mobileInset + delta, 84, a.size.height - 50 - a.size.safeTop))
   }
   function end(e: PointerEvent<HTMLButtonElement>) {
     drag(0)

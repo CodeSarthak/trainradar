@@ -821,11 +821,18 @@ export function MapStage(props: MapProps) {
     if (Math.abs(t.z - m.getZoom()) > 3 && !prefersReduced()) m.flyTo({ ...options, curve: 1.28 })
     else m.easeTo(options)
   }, [props.target, ready])
+  const wasSmall = useRef(props.small)
   useEffect(() => {
     const m = map.current
     if (!m || !ready) return
     const p = state.current
-    if (m.isMoving() || p.suspended) return
+    const switched = wasSmall.current !== p.small
+    wasSmall.current = p.small
+    if (p.suspended) return
+    // A rotation can swap the side panel for the bottom sheet. Never keep the
+    // other layout's padding, or the map sits far from where it was.
+    if (switched) m.setPadding(padding(p))
+    if (m.isMoving()) return
     if (p.target.kind === 'home' && isAuto.current)
       m.easeTo({ ...initial(p), duration: duration(260) })
     else if (p.follow || p.station || p.target.kind === 'route' || p.target.kind === 'passport')

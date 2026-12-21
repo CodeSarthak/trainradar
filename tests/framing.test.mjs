@@ -39,6 +39,11 @@ test('the phone camera reserves the space occupied by the active sheet', () => {
   assert.equal(sheetInset(844, 'half', { passport: true }), 414)
   assert.equal(sheetInset(568, 'half', { passport: true }), 278)
   assert.equal(sheetInset(844, 'full', { station: true }), 764)
+  // A notch lowers only the full sheet, so it stops below the header.
+  assert.equal(sheetInset(844, 'full', { safeTop: 59 }), 705)
+  assert.equal(sheetInset(844, 'full', { safeTop: 0 }), 764)
+  assert.equal(sheetInset(844, 'half', { safeTop: 59 }), 298)
+  assert.equal(sheetInset(280, 'full', { safeTop: 59 }), 240)
   assert.equal(sheetInset(844, 'full', { three: true, train: true }), 187)
   assert.equal(sheetInset(844, 'half', { three: true, fullscreen: true }), 0)
 })

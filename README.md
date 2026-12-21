@@ -85,6 +85,7 @@ The [3D view](docs/rides/README.md) combines real route geometry, terrain and se
 | Start here | What you can change |
 | --- | --- |
 | [Architecture](docs/architecture.md) | How the map, reports, interface and 3D renderer fit together |
+| [Android app](docs/android.md) | Build and install a debug APK, with its bundled content and limits |
 | [Roadmap](docs/roadmap.md) | Three features to try and two ideas to explore next |
 | [Data and model builds](scripts/README.md) | Timetable refreshes, map matching, Blender models and photo credits |
 | [Geographic sources](docs/rides/sources.md) | Station layouts, bridges, terrain and imagery |

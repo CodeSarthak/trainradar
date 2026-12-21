@@ -27,6 +27,7 @@ TrainRadar is a React and TypeScript app built by Vite. A static host serves the
 | Filters, clock and settings | [Controls](../src/ui/Controls.tsx), [Map options](../src/ui/MapOptions.tsx) and [About](../src/ui/About.tsx) |
 | 3D views | [Ride controls](../src/ui/RideControls.tsx), [chapters](../src/ui/Chapters.tsx) and [trackside cues](../src/core/alongside.ts) |
 | Visual style | [Design tokens and layout](../src/design.css), feature styles in [ui](../src/ui/) and [map palette](../src/palette.ts) |
+| Android app | [Native glue](../src/native.ts), [Escape and back](../src/ui/escape.ts) and [native project](../android/) with [asset cache](../android/app/src/main/java/in/co/trainradar/AssetClient.java) |
 
 ## Data conventions
 
@@ -41,7 +42,7 @@ TrainRadar is a React and TypeScript app built by Vite. A static host serves the
 
 ## Hosting
 
-The app expects a root path. Use `npm run build` and serve `dist/`. Vite emits a dependency notice and train-specific route extracts. Keep [the response headers](../public/_headers) or equivalent cache and content security rules. The 3D viewer loads lazily, so [the release helper](../scripts/keep-assets.mjs) preserves older hashed files for previously opened tabs.
+The app expects a root path. Use `npm run build` and serve `dist/`. Vite emits a dependency notice and train-specific route extracts. Keep [the response headers](../public/_headers) or equivalent cache and content security rules. The [Android app](android.md) stages its own copy in `dist-app/` and keeps the public origin. The 3D viewer loads lazily, so [the release helper](../scripts/keep-assets.mjs) preserves older hashed files for previously opened tabs.
 
 For Cloudflare the [example config](../wrangler.example.jsonc) has no account or production domain bindings. A maintainer can copy it to the ignored `wrangler.jsonc` and choose their own Worker name. The optional `npm run publish:site` command deploys a prepared build to the authenticated account. It is separate from tests and contributor setup. Review the licence, domain, sharing URLs, metadata and external providers before hosting a fork.
 
