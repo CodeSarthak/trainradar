@@ -14,7 +14,7 @@ import {
   TicketPlus,
   Play,
 } from 'lucide-react'
-import { name, stations, numberFormat, unitArt } from '../core/catalog'
+import { name, stations, numberFormat, unitArt, numbered } from '../core/catalog'
 import {
   type Run,
   inProgress,
@@ -119,6 +119,10 @@ function Journey({ r }: { r: Run }) {
   const arrival = call?.arrived ? call.arrival : undefined
   const cancelled = r.phase === 'cancelled'
   const unlisted = r.phase === 'unlisted'
+  const replacement =
+    unlisted && t.replacedBy && t.lastDay !== undefined && r.day > t.lastDay
+      ? numbered.get(t.replacedBy)
+      : undefined
   const revised = r.fix?.revisedDeparture
   const fromMinute = revised === undefined ? stops[first][2] : r.times[2 * first + 1]
   const toMinute = revised === undefined ? stops[last][1] : r.times[2 * last]
@@ -153,9 +157,19 @@ function Journey({ r }: { r: Run }) {
         <p className="notice">
           <TriangleAlert size={16} />
           <span>
-            {t.external
-              ? 'Timetable only. Running status unknown.'
-              : 'No departure listed for ' + dayLabel(r.day) + '.'}{' '}
+            {replacement ? (
+              <>
+                This service now runs as{' '}
+                <button className="text-btn" onClick={() => a.select(replacement, r.day)}>
+                  {replacement.num} · {replacement.name}
+                </button>
+                .
+              </>
+            ) : t.external ? (
+              'Timetable only. Running status unknown.'
+            ) : (
+              'No departure listed for ' + dayLabel(r.day) + '.'
+            )}{' '}
             <a href={enquiryUrl} target="_blank" rel="noreferrer">
               Check NTES
             </a>
@@ -331,6 +345,8 @@ function Journey({ r }: { r: Run }) {
           <span>Usual route and times only</span>
         ) : r.fix?.plannedCancellation ? (
           <span>Winter timetable · planned cancellation</span>
+        ) : r.fix?.plannedRoute ? (
+          <span>Planned route change · check NTES</span>
         ) : r.fix?.bulletin ? (
           <span className="report-source">
             {revised !== undefined

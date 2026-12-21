@@ -70,7 +70,7 @@ Build before running browser tests. They use installed Chrome by default. See th
 
 ## How accurate is the map?
 
-The [20 December 2026 snapshot](public/data/snapshot.json) covers **12,352 services and 8,411 stations**. A service can run on several days. The map counts runs at the selected time with the current filters. Two departures on different dates can share a train number and be moving at the same time.
+The [20 December 2026 snapshot](public/data/snapshot.json) contains **12,352 service records and 8,411 stations**. The [dated timetable adjustments](docs/accuracy.md#renumbered-trains-and-limited-runs) leave 12,350 current services after two specials ended. A service can run on several days. The map counts runs at the selected time with the current filters. Two departures on different dates can share a train number and be moving at the same time.
 
 Open **Network updates** from the train count to see how many estimates use recent reports, review changes to today’s departures or refresh the map. The browser checks [Loko](https://loko.devh.in/docs) when you open the live map and uses the train number and origin date to match each report. A verified full cancellation or a matching arrival at the destination removes that departure’s moving pin. Selecting an eligible train requests its running status. A check mark identifies a reported time.
 

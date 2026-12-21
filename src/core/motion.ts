@@ -23,6 +23,7 @@ export type Fix = {
   board?: boolean
   bulletin?: boolean
   plannedCancellation?: boolean
+  plannedRoute?: boolean
   revisedDeparture?: number
   // Inclusive limits in the original timetable. Never renumber calls.
   first?: number
@@ -67,7 +68,10 @@ export type Run = {
   fix?: Fix
 }
 export const speedText = (r: Run) => (!r.speedKnown ? '—' : '≈' + Math.round(r.speed))
-export const enabled = (t: Train, day: number) => !!(t.days & (1 << weekday(day)))
+export const enabled = (t: Train, day: number) =>
+  !!(t.days & (1 << weekday(day))) &&
+  (t.firstDay === undefined || day >= t.firstDay) &&
+  (t.lastDay === undefined || day <= t.lastDay)
 export const runId = (t: Train, day: number) => t.num + '@' + day
 // Projection parameters are deliberately conservative. A timetable and a
 // station report do not measure instantaneous speed or certify a line limit.

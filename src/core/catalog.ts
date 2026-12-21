@@ -1,4 +1,6 @@
 import units from './units.json' with { type: 'json' }
+import { DAY } from './time.ts'
+import { applyServiceWindows } from './serviceWindows.ts'
 export type Point = [number, number]
 export type StationRole = '' | 'J' | 'T' | 'H'
 export type Station = [
@@ -35,6 +37,10 @@ export type Train = {
   motionClass: string
   group: number
   days: number
+  firstDay?: number
+  lastDay?: number
+  replacedBy?: string
+  previousNumber?: string
   stops: Stop[]
   from: string
   to: string
@@ -203,15 +209,31 @@ export let stationPriority: StationEntry[] = []
 export const roleName = { '': 'Station', J: 'Junction', T: 'Terminal', H: 'Halt' }
 export const stationRole = (code: string) => roleName[stations[code]?.[7] || '']
 const daysPerWeek = Array.from({ length: 128 }, (_, n) => n.toString(2).split('1').length - 1)
+let snapshotDay = 0
+// Include historical numbers in dated lookups, but count only services
+// in the published timetable when describing a station or the network.
+export function inTimetable(t: Train) {
+  return (
+    (t.firstDay === undefined || t.firstDay <= snapshotDay) &&
+    (t.lastDay === undefined || t.lastDay >= snapshotDay)
+  )
+}
+export function serviceCount(code?: string) {
+  const list = code ? stationTrains.get(code) : trains
+  return list?.reduce((n, t) => n + Number(inTimetable(t)), 0) ?? 0
+}
 function catalogEntry(code: string): StationEntry {
   // Size reflects service frequency and railway grade, never a passenger count.
   // Use the weekly operating mask so a weekly special isn't weighted like a daily local.
   const services = stationTrains.get(code) || [],
     grade = stations[code][8] || '',
     type = stations[code][7]
-  let calls = 0,
+  let rank = 0,
+    calls = 0,
     intercity = 0
   for (const t of services) {
+    if (!inTimetable(t)) continue
+    rank++
     const n = daysPerWeek[t.days & 127]
     calls += n
     if (t.group !== 5) intercity += n
@@ -233,7 +255,7 @@ function catalogEntry(code: string): StationEntry {
     Math.min(calls, 980) * 0.14 +
     (grade === 'NSG1' ? 260 : 0) +
     (type === 'T' ? 245 : 0)
-  return { code, rank: services.length, query: locationQuery(code), dayCalls, level, weight }
+  return { code, rank, query: locationQuery(code), dayCalls, level, weight }
 }
 export let asof = '',
   since = ''
@@ -374,6 +396,7 @@ export function makeTrain([num, raw, cat, days, stops, shifts, regional]: Servic
     ),
   }
 }
+
 export function installNetwork(data: Network) {
   for (const k of Object.keys(stations)) delete stations[k]
   Object.assign(stations, data.stations)
@@ -382,8 +405,13 @@ export function installNetwork(data: Network) {
   since = data.since
   numbered.clear()
   stationTrains.clear()
-  for (const t of trains) {
+  for (const t of trains) numbered.set(t.num, t)
+  snapshotDay = Date.parse(asof) / DAY
+  for (const t of applyServiceWindows(asof, numbered, makeTrain)) {
     numbered.set(t.num, t)
+    trains.push(t)
+  }
+  for (const t of trains) {
     for (const [c] of t.stops) {
       let arr = stationTrains.get(c)
       if (!arr) {

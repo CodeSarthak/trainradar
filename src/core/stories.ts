@@ -1,5 +1,5 @@
 import records from './stories.json' with { type: 'json' }
-import { name, numbered, stations, stationTrains, type Train } from './catalog.ts'
+import { name, numbered, stations, stationTrains, inTimetable, type Train } from './catalog.ts'
 import { enabled } from './motion.ts'
 import { regionNames } from './questions.ts'
 import { dayLabel, duration, fmt } from './time.ts'
@@ -337,7 +337,7 @@ export function stationStory(code: string): Story | undefined {
   if (written) return written
   let best: { train: Train; minutes: number; outgoing: boolean; time: number } | undefined
   for (const train of stationTrains.get(code) || []) {
-    if (train.external || [6, 7].includes(train.group)) continue
+    if (train.external || !inTimetable(train) || [6, 7].includes(train.group)) continue
     const stops = train.stops
     const first = stops[0],
       last = stops.at(-1)!

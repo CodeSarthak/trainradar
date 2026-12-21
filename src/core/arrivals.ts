@@ -1,7 +1,7 @@
-import { numbered, type Train } from './catalog.ts'
-import { route } from './geometry.ts'
+import { numbered, point, type Train } from './catalog.ts'
+import { route, km } from './geometry.ts'
 import { enabled, runId, type Fix, type Fixes } from './motion.ts'
-import { record, timestamp } from './reportFields.ts'
+import { record, timestamp, type Obj } from './reportFields.ts'
 import { DAY, MIN, dayString, start, today } from './time.ts'
 
 // A completion is a status, not a measured arrival time. In particular,
@@ -21,6 +21,37 @@ export function completion(t: Train, day: number, stamp: number, now: number): F
     cancelled: false,
     eta: true,
   }
+}
+
+// Some short routes use a different kilometre origin. Allow a bounded
+// difference only at the scheduled destination with separate timetable,
+// station flag and coordinate checks. An intermediate 'arrived' row may
+// be a closed feed record for a train still running.
+function terminalMatches(r: Obj, t: Train, day: number, stamp: number) {
+  const total = route(t).total
+  if (typeof r.km !== 'number' || !Number.isFinite(r.km) || r.km < 0) return false
+  const gap = Math.abs(r.km - total)
+  if (gap <= Math.max(5, total * 0.12)) return true
+  const last = t.stops.at(-1)!
+  const scheduled = start(day) + last[1] * MIN
+  const arrival = timestamp(r.arrives_at)
+  if (
+    gap > Math.min(50, total * 0.2) ||
+    r.at_station !== true ||
+    r.from !== t.stops[0][0] ||
+    r.to !== last[0] ||
+    arrival === undefined ||
+    Math.abs(arrival - scheduled) > 5 * MIN ||
+    stamp < scheduled - 30 * MIN ||
+    typeof r.lng !== 'number' ||
+    typeof r.lat !== 'number' ||
+    r.lng < 65 ||
+    r.lng > 100 ||
+    r.lat < 5 ||
+    r.lat > 40
+  )
+    return false
+  return km(point(last[0]), [r.lng, r.lat]) <= 0.35
 }
 
 export function readArrivals(raw: unknown, now: number, prior: Fixes = {}): Fixes {
@@ -74,13 +105,7 @@ export function readArrivals(raw: unknown, now: number, prior: Fixes = {}): Fixe
       Math.abs(departure - (start(day) + t.stops[0][2] * MIN)) > 5 * MIN
     )
       continue
-    const total = route(t).total
-    if (
-      typeof r.km !== 'number' ||
-      !Number.isFinite(r.km) ||
-      Math.abs(r.km - total) > Math.max(5, total * 0.12)
-    )
-      continue
+    if (!terminalMatches(r, t, day, stamp)) continue
     const fix = completion(t, day, stamp, now)
     const id = runId(t, day)
     if (fix && (!result[id] || result[id].stamp < stamp)) result[id] = fix

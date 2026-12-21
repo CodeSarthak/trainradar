@@ -52,14 +52,16 @@ export function search(term: string, running: Set<string>, limit = 40) {
   const numbers = /^[0-9]+[a-z]?$/.test(q)
   const score = (t: Train) => {
     if (t.num.toLowerCase() === q) return 0
-    if (t.num.startsWith(q)) return 1
+    if (t.num.startsWith(q) || t.previousNumber === q) return 1
     if (t.name.toLowerCase().startsWith(q)) return 2
     if (t.stops[0][0].toLowerCase() === q || t.stops.at(-1)![0].toLowerCase() === q) return 3
     if (t.query.includes(' ' + q + ' ')) return 4
     return 5
   }
   const hits = trains.filter((t) =>
-    numbers ? t.num.toLowerCase().includes(q) : words.every((w) => t.query.includes(w)),
+    numbers
+      ? t.num.toLowerCase().includes(q) || t.previousNumber === q
+      : words.every((w) => t.query.includes(w)),
   )
   return hits
     .map((t) => ({ t, rank: score(t) + (running.has(t.num) ? 0 : 5) }))

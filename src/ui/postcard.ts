@@ -2,7 +2,7 @@ import qrcode from 'qrcode-generator'
 import {
   name,
   numberFormat,
-  stationTrains,
+  serviceCount,
   stations,
   stationRole,
   type Train,
@@ -263,7 +263,7 @@ export async function postcard(
   c.setLineDash([])
   dot(0, 861, 17, ink)
   dot(w, 861, 17, ink)
-  const num = station ? (stationTrains.get(station)?.length ?? 0) : 0
+  const num = station ? serviceCount(station) : 0
   const label = passport
     ? 'Scan to start your Rail Passport'
     : mystery

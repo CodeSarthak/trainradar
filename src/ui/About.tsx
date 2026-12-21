@@ -10,7 +10,7 @@ import {
   TrainFront,
   Satellite,
 } from 'lucide-react'
-import { asof, numberFormat, since, stationList, trains } from '../core/catalog'
+import { asof, numberFormat, since, stationList, serviceCount } from '../core/catalog'
 import { dayLabel, today } from '../core/time'
 import { useApp } from './controller'
 import { Wordmark } from '../Wordmark'
@@ -65,7 +65,7 @@ export function About() {
       </div>
       <div className="coverage-stats">
         <span>
-          <b>{numberFormat(trains.length)}</b> services
+          <b>{numberFormat(serviceCount())}</b> services
         </span>
         <span>
           <b>{numberFormat(stationList.length)}</b> stations
