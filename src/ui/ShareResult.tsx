@@ -102,8 +102,9 @@ export function ShareResult({ day, score, hints }: Result) {
             </div>
           </div>
           <div className="result-links">
+            {/* An early tap would share the text without the ticket. */}
             {typeof navigator.share === 'function' && (
-              <button onClick={() => void share()}>
+              <button disabled={!card && !failed} onClick={() => void share()}>
                 <Share size={15} /> Share
               </button>
             )}

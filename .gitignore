@@ -58,3 +58,4 @@ playwright-report/
 # Full-size print exports are kept locally. The fleet diagram is used by the guide.
 /docs/rides/*.png
 !/docs/rides/fleet.png
+/dist-app/

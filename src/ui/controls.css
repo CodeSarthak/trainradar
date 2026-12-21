@@ -59,7 +59,7 @@
 }
 .map-top {
   position: absolute;
-  top: var(--gap);
+  top: calc(var(--gap) + var(--safe-top));
   right: var(--gap);
   pointer-events: none;
   justify-content: space-between;
@@ -253,8 +253,8 @@
   inset: 0;
   position: fixed;
   padding: 0;
-  max-height: calc(100dvh - 2 * var(--gap));
-  margin: var(--gap) var(--gap) auto auto;
+  max-height: calc(100dvh - 2 * var(--gap) - var(--safe-bottom));
+  margin: var(--gap) calc(var(--gap) + var(--safe-right)) auto auto;
   width: 354px;
   max-width: calc(100vw - var(--gap) * 2);
   border-radius: 23px;

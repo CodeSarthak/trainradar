@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { groups } from '../core/catalog'
 import { availableGroups, toggleType, filterParams, parseFilters } from '../core/filters'
+import { publicOrigin } from '../core/rideLinks'
 import type { Run } from '../core/motion'
 
 const mapOrder = (r: Run) =>
@@ -43,7 +44,7 @@ export function useServiceFilters(all: Run[]) {
     setOnlyMoving(false)
     setAllowed((a) => (a.length === 1 && a[0] === g ? availableGroups : [g]))
   }
-  const mapLink = new URL('/', window.location.origin)
+  const mapLink = new URL('/', publicOrigin(window.location))
   if (filtered) mapLink.search = filterParams({ allowed, cat, onlyMoving, speed }).toString()
   return {
     allowed,

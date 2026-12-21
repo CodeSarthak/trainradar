@@ -1,6 +1,6 @@
 import type * as GeoJSON from 'geojson'
 import type { Map as GLMap, GeoJSONSource } from 'maplibre-gl'
-import { phoneOverview } from './core/framing'
+import { phoneOverview, widePadding, type Edges } from './core/framing'
 import { readBundle } from './core/catalog'
 import { decodeShape, type Outlines } from './core/outline'
 import { useEffect, useRef, useState, type RefObject } from 'react'
@@ -48,6 +48,7 @@ export type MapProps = {
   small: boolean
   inset: number
   safeTop: number
+  safe: Edges
   clock: ClockState
   follow: boolean
   three: boolean
@@ -78,18 +79,18 @@ function padding(p: MapProps) {
       bottom: p.fullscreen ? 0 : compact ? 102 : p.small ? 176 : 154,
     }
   }
-  const width = innerWidth > 1050 ? 382 : innerWidth > 855 ? 346 : 316
   // Keep both ends of a route and the selected train away from the row of
   // location controls on the right, including when the panel changes height.
   const fitted =
     p.target.kind === 'route' ||
     p.target.kind === 'passport' ||
     (p.target.kind === 'point' && p.target.results)
+  if (!p.small) return widePadding(innerWidth, !p.fullscreen, p.safe)
   return {
-    left: p.small || p.fullscreen ? 0 : Math.min(width + 16, innerWidth * 0.48),
-    right: p.small ? (fitted ? 51 : 0) : 24,
-    top: p.small ? 56 + p.safeTop : 10,
-    bottom: p.small ? Math.min(p.inset + 14, innerHeight * 0.51) : 42,
+    left: 0,
+    right: fitted ? 51 : 0,
+    top: 56 + p.safeTop,
+    bottom: Math.min(p.inset + 14, innerHeight * 0.51),
   }
 }
 function initial(p: MapProps) {
@@ -821,11 +822,18 @@ export function MapStage(props: MapProps) {
     if (Math.abs(t.z - m.getZoom()) > 3 && !prefersReduced()) m.flyTo({ ...options, curve: 1.28 })
     else m.easeTo(options)
   }, [props.target, ready])
+  const wasSmall = useRef(props.small)
   useEffect(() => {
     const m = map.current
     if (!m || !ready) return
     const p = state.current
-    if (m.isMoving() || p.suspended) return
+    const switched = wasSmall.current !== p.small
+    wasSmall.current = p.small
+    if (p.suspended) return
+    // A rotation can swap the side panel for the bottom sheet. Never keep the
+    // other layout's padding, or the map sits far from where it was.
+    if (switched) m.setPadding(padding(p))
+    if (m.isMoving()) return
     if (p.target.kind === 'home' && isAuto.current)
       m.easeTo({ ...initial(p), duration: duration(260) })
     else if (p.follow || p.station || p.target.kind === 'route' || p.target.kind === 'passport')

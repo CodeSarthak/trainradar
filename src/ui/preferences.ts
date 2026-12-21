@@ -30,9 +30,14 @@ export function useStored<T>(key: string, initial: T, syncTabs = false) {
   return [v, set] as const
 }
 function readSize() {
-  const safeTop =
-    parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0
-  return { width: window.innerWidth, height: window.innerHeight, safeTop }
+  const style = getComputedStyle(document.documentElement)
+  const inset = (edge: string) => parseFloat(style.getPropertyValue('--safe-' + edge)) || 0
+  return {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    safeTop: inset('top'),
+    safe: { left: inset('left'), right: inset('right'), bottom: inset('bottom') },
+  }
 }
 const isPhone = (w: number, h: number) => w <= 720 && h > w * 0.86
 const defaultMap: MapSettings = {

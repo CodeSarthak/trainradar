@@ -23,7 +23,7 @@ async function recoverDownload(active: () => boolean, link: () => URL) {
     if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) return false
     if (!active()) return false
     sessionStorage.setItem(retryKey, String(Date.now()))
-    location.replace(link())
+    location.replace(link().search)
     return true
   } catch {
     return false
@@ -207,7 +207,7 @@ export function ScenicPlayer({ ride }: { ride?: Ride }) {
               <button
                 className="primary"
                 onClick={() =>
-                  issue === 'download' ? location.replace(a.shareLink) : retry((n) => n + 1)
+                  issue === 'download' ? location.replace(a.shareLink.search) : retry((n) => n + 1)
                 }
               >
                 {issue === 'download' ? 'Reload ride' : 'Try again'}
