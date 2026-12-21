@@ -165,9 +165,11 @@ function Journey({ r }: { r: Run }) {
       {cancelled && (
         <p className="notice">
           <TriangleAlert size={16} />{' '}
-          {r.fix?.disputed
-            ? 'Conflicting reports. Check this run on NTES.'
-            : 'This run was reported cancelled.'}
+          {r.fix?.plannedCancellation
+            ? 'Cancelled under the winter timetable. Check NTES for reinstatement.'
+            : r.fix?.disputed
+              ? 'Conflicting reports. Check this run on NTES.'
+              : 'This run was reported cancelled.'}
         </p>
       )}
       {revised !== undefined && (
@@ -327,6 +329,8 @@ function Journey({ r }: { r: Run }) {
       <div className="report">
         {unlisted ? (
           <span>Usual route and times only</span>
+        ) : r.fix?.plannedCancellation ? (
+          <span>Winter timetable · planned cancellation</span>
         ) : r.fix?.bulletin ? (
           <span className="report-source">
             {revised !== undefined

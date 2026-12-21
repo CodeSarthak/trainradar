@@ -22,6 +22,7 @@ export type Fix = {
   network?: boolean
   board?: boolean
   bulletin?: boolean
+  plannedCancellation?: boolean
   revisedDeparture?: number
   // Inclusive limits in the original timetable. Never renumber calls.
   first?: number

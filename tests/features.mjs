@@ -385,6 +385,12 @@ async function features(browser, engine, width) {
     assert(await loc('.actions .solid').isDisabled())
     assert.equal(await page.locator('.dashboard-stats').count(), 0)
     await snap('lookup')
+    await open('?train=15079&date=2026-12-18&view=3d')
+    await visible('.notice:has-text("winter timetable")')
+    await visible('.report:has-text("planned cancellation")')
+    assert(await loc('.actions .solid').isDisabled())
+    assert.equal(await page.locator('.dashboard-stats').count(), 0)
+    await snap('winter-cancellation')
     const offDayLink = '?train=' + offDay.num + '&date=2026-12-18&view=3d'
     await open(offDayLink)
     await visible('.train-id:has-text("18 Dec")')

@@ -151,9 +151,11 @@ export function StationPanel() {
                 key={v.id}
                 disabled={v.cancelled}
                 title={
-                  v.cancelled
-                    ? 'This call was cancelled. Check NTES for the rest of the route.'
-                    : undefined
+                  v.plannedCancellation
+                    ? 'Cancelled under the winter timetable. Check NTES for reinstatement.'
+                    : v.cancelled
+                      ? 'This call was cancelled. Check NTES for the rest of the route.'
+                      : undefined
                 }
                 style={
                   train ? iconStyle(train) : ({ '--service': 'var(--blue)' } as React.CSSProperties)
@@ -175,7 +177,9 @@ export function StationPanel() {
                   <strong title={v.title}>{v.title}</strong>
                   <span className="row-meta">
                     <b className="service">{num}</b>
-                    <span title={v.route}>{v.route}</span>
+                    <span title={v.route}>
+                      {v.plannedCancellation ? 'Winter timetable' : v.route}
+                    </span>
                   </span>
                 </span>
                 {withPlatform && (

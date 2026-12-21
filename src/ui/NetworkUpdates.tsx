@@ -30,15 +30,17 @@ export function NetworkUpdates() {
     .map((f) => ({
       number: f.number,
       title: numbered.get(f.number)?.name ?? 'Service update',
-      label: f.cancelled
-        ? 'Cancelled'
-        : f.held
-          ? 'On hold'
-          : f.changedRoute === 'diverted'
-            ? 'Diverted'
-            : f.revisedDeparture
-              ? 'Now ' + clock(f.revisedDeparture)
-              : 'Shortened',
+      label: f.plannedCancellation
+        ? 'Planned cancellation'
+        : f.cancelled
+          ? 'Cancelled'
+          : f.held
+            ? 'On hold'
+            : f.changedRoute === 'diverted'
+              ? 'Diverted'
+              : f.revisedDeparture
+                ? 'Now ' + clock(f.revisedDeparture)
+                : 'Shortened',
     }))
   const extra = [...updates.cancellations.values()]
     .filter((n) => n.day === a.day && !numbered.has(n.number))

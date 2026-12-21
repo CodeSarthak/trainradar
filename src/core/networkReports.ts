@@ -19,16 +19,28 @@ type Match = { index: number; km: number; error: number; recovered?: boolean }
 // Some pass-through stations use a different kilometre origin from the
 // next booked stop. Only override that conflict with two independently
 // located stations in the right order on one fitted section.
-function stationPair(t: Train, i: number, station: string, next: string, at: number) {
+function stationPair(
+  t: Train,
+  i: number,
+  station: string,
+  next: string,
+  at: number,
+  approach: boolean,
+) {
   const leg = route(t).legs[i]
   if (!stations[station] || !stations[next] || station === next) return false
   const from = nearestOn(leg, point(station))
   const to = nearestOn(leg, point(next))
+  // A passing station can be reported at its approach signal. Only allow
+  // a short longitudinal offset on a long fitted section when the other end
+  // is the next booked stop. The lateral and station checks still apply.
+  const margin =
+    approach && next === t.stops[i + 1][0] && from.at >= 5 && to.at - from.at >= 10 ? 2.5 : 0.65
   return (
     from.distance <= 0.65 &&
     to.distance <= 0.65 &&
     to.at > from.at + 0.25 &&
-    at >= from.at - 0.65 &&
+    at >= from.at - margin &&
     at <= to.at + 0.65
   )
 }
@@ -44,6 +56,7 @@ function locate(
   next: string,
   fromKm: number,
   toKm: number,
+  departed: boolean,
 ) {
   const trip = route(t)
   const named = t.stops.some(([code]) => code === station)
@@ -63,7 +76,14 @@ function locate(
     if (conflict || t.regional) {
       // Suburban numbers can belong to a different timetable. Require the
       // ordered pair even when its reported kilometre values look reasonable.
-      if (late || distance > 0.65 || !stationPair(t, i, station, next, at)) continue
+      const approach =
+        departed &&
+        !t.regional &&
+        !named &&
+        fromKm > toKm &&
+        booked >= t.stops[i][2] - 2 &&
+        booked <= t.stops[i + 1][1] + 2
+      if (late || distance > 0.65 || !stationPair(t, i, station, next, at, approach)) continue
       if (
         conflict &&
         (Math.abs(position - fromKm) > Math.max(30, position * 0.25) ||
@@ -133,7 +153,7 @@ function mapFix(row: unknown[], stamp: number, issued: number, now: number): Fix
   const minute = sinceStart(day, Math.min(now, stamp))
   const booked = minute - delay
   if (minute < t.stops[0][2] - 2 || booked < t.stops[0][2] - 30) return
-  const match = locate(t, [lng, lat], booked, station, next, fromKm, toKm)
+  const match = locate(t, [lng, lat], booked, station, next, fromKm, toKm, departed === 1)
   if (!match) return
   const { index: i, km } = match
   const trip = route(t)
