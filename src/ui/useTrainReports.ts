@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Train } from '../core/catalog'
 import { canReport, runId, type Fixes } from '../core/motion'
-import { statusFor, fetchSchedule, RouteMismatch } from '../core/reports'
+import { statusFor, fetchSchedule, RouteMismatch, supersedes } from '../core/reports'
+import { stationFixes } from '../core/stationFixes'
+import type { BoardReport } from '../core/boardReports'
 import { MIN } from '../core/time'
 
 // A report and a missing timetable share one selection. Both successes and
@@ -36,6 +38,11 @@ export function useTrainReports(notify: (text: string) => void) {
     }
   }
 
+  function applyBoard(code: string, rows: BoardReport[]) {
+    const now = Date.now()
+    setFixes((old) => stationFixes(old, code, rows, now))
+  }
+
   async function check(t: Train, d: number, manual = false) {
     if (!canReport(t)) {
       if (manual) notify('This service uses the published timetable')
@@ -43,7 +50,7 @@ export function useTrainReports(notify: (text: string) => void) {
     }
     const id = runId(t, d),
       prior = fixes[id]
-    if (prior && Date.now() - prior.checked < MIN) {
+    if (prior && !prior.board && Date.now() - prior.checked < MIN) {
       if (manual) notify('Checked less than a minute ago')
       return
     }
@@ -53,11 +60,16 @@ export function useTrainReports(notify: (text: string) => void) {
     try {
       const fix = await statusFor(t, d)
       if (requests.current !== token) return
-      if (prior && fix.stamp < prior.stamp) {
-        if (manual) notify('The available report is older. Keeping the previous update.')
+      if (!supersedes(prior, fix)) {
+        if (manual)
+          notify(
+            prior && fix.stamp < prior.stamp
+              ? 'The available report is older. Keeping the previous update.'
+              : 'No newer confirmed event. Keeping the previous report.',
+          )
         return
       }
-      setFixes((old) => ({ ...old, [id]: fix }))
+      setFixes((old) => (supersedes(old[id], fix) ? { ...old, [id]: fix } : old))
       if (manual)
         notify(prior?.stamp === fix.stamp ? 'No newer report yet' : 'Train report updated')
     } catch (error) {
@@ -76,5 +88,15 @@ export function useTrainReports(notify: (text: string) => void) {
     }
   }
 
-  return { fixes, check, checking, fail, formations, setFormations, loadSchedule, resetRequests }
+  return {
+    fixes,
+    applyBoard,
+    check,
+    checking,
+    fail,
+    formations,
+    setFormations,
+    loadSchedule,
+    resetRequests,
+  }
 }

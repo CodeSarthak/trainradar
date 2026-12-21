@@ -8,10 +8,39 @@ import unittest
 import duckdb
 from scripts.evaluate import score_calls
 from scripts.replay import export_events
-from scripts.timetable import midnight_calls
+from scripts.timetable import midnight_calls, source
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_appended_sighting_is_not_a_terminal(self):
+        with tempfile.TemporaryDirectory() as work, duckdb.connect() as db:
+            raw = str(Path(work) / 'events.parquet')
+            output = Path(work) / 'events.jsonl'
+            db.execute(
+                """
+                copy (select '15073' train_number, 'Sample' train_name, 'MEX' category,
+                    date '2026-12-19' start_date, 'completed' status,
+                    false arrival_reported, false departure_reported,
+                    null::integer arrival_delay_min, null::integer departure_delay_min,
+                    null::timestamp actual_departure, * from (values
+                        (1, 'SGRL', null, timestamp '2026-12-19 16:00', null),
+                        (42, 'TPU', timestamp '2026-12-20 15:35', null, null),
+                        (1029, 'UTR', null, null, timestamp '2026-12-20 06:58')
+                    ) as calls(seq,station_code,scheduled_arrival,scheduled_departure,actual_arrival))
+                to ? (format parquet)
+                """,
+                [raw],
+            )
+            with source([raw]) as data:
+                self.assertEqual(
+                    data.execute('select code,a,b from raw order by seq').fetchall(),
+                    [('SGRL', 960, 960), ('TPU', 2375, 2375)],
+                )
+            export_events([raw], output)
+            self.assertEqual(
+                [c[0] for c in json.loads(output.read_text())['calls']], ['SGRL', 'TPU']
+            )
+
     def test_replay_keeps_only_reported_clocks_on_the_origin_day_axis(self):
         with tempfile.TemporaryDirectory() as work, duckdb.connect() as db:
             raw = str(Path(work) / 'events.parquet')
@@ -31,7 +60,12 @@ class EvaluationTests(unittest.TestCase):
             export_events([raw], output)
             self.assertEqual(
                 json.loads(output.read_text()),
-                {'num': '00001', 'd': '2026-12-15', 'calls': [['B', 1442, 1443, 1452, None]]},
+                {
+                    'num': '00001',
+                    'd': '2026-12-15',
+                    'status': 'completed',
+                    'calls': [['B', 1442, 1443, 1452, None]],
+                },
             )
             with self.assertRaisesRegex(ValueError, 'Duplicate'):
                 export_events([raw, raw], output)

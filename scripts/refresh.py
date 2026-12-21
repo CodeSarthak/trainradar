@@ -151,11 +151,18 @@ def install(data, stage):
         ),
     )
     shutil.copytree(data, latest, dirs_exist_ok=True)
+    # The photo gallery links to trains present in this particular release.
+    gallery = PUBLIC.parent / 'photos' / 'credits.html'
+    shutil.copy2(stage / 'photos' / 'credits.html', folder / 'credits.html')
+    shutil.copy2(gallery, folder / 'previous-credits.html')
     backup = folder / 'previous'
     PUBLIC.rename(backup)
     try:
         latest.rename(PUBLIC)
+        (folder / 'credits.html').replace(gallery)
     except BaseException:
+        if PUBLIC.exists():
+            PUBLIC.rename(latest)
         backup.rename(PUBLIC)
         raise
     print('Updated public/data. Previous snapshot at', backup)
@@ -201,6 +208,7 @@ def build(args):
         raise ValueError('The service calendar does not match the requested window')
     if args.evaluate:
         run(sys.executable, HERE / 'evaluate.py', 'build')
+    run('npm', 'run', 'credits', cwd=ROOT)
     run('npm', 'test', cwd=ROOT)
     before = json.loads((PUBLIC / 'snapshot.json').read_text())
     for key in (

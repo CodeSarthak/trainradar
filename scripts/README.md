@@ -22,15 +22,15 @@ npm ci
 python3 -m venv .cache/tools
 .cache/tools/bin/python -m pip install -r scripts/requirements.txt
 .cache/tools/bin/python -m unittest discover -s tests -p 'test_*.py'
-.cache/tools/bin/python scripts/refresh.py --through 2026-12-14 --evaluate
+.cache/tools/bin/python scripts/refresh.py --through 2026-12-20 --evaluate
 ```
 
 Replace the example date with the last complete archive date, or omit `--through` to end at the latest available day. The builder needs 35 consecutive daily archives. The first run also downloads the Geofabrik India extract and the files listed in [sources.json](sources.json). Allow extra time and disk space for the national rail extraction.
 
-A normal run stages a candidate in `.cache/rail`, records input checksums in `inputs.json`, logs the build, runs the JavaScript tests against the staged data, and prints a comparison with the installed snapshot. With `--evaluate`, it fits on the first 28 days and measures timing errors on the last seven files. A train must start after the training cutoff and run on an enabled weekday. Comparisons use the original scheduled times, even when a later file revises them. Review service counts, missing calls, track matches and the evaluation before installing.
+A normal run stages a candidate in `.cache/rail`, records input checksums in `inputs.json`, logs the build, regenerates the photo archive against the same timetable, runs the JavaScript tests against the staged data, and prints a comparison with the installed snapshot. With `--evaluate`, it fits on the first 28 days and measures timing errors on the last seven files. A train must start after the training cutoff and run on an enabled weekday. Comparisons use the original scheduled times, even when a later file revises them. Review service counts, missing calls, track matches and the evaluation before installing.
 
 ```sh
-.cache/tools/bin/python scripts/refresh.py --offline --through 2026-12-14 --install
+.cache/tools/bin/python scripts/refresh.py --offline --through 2026-12-20 --install
 npm run build
 npm test
 npm run test:interactions
@@ -38,7 +38,7 @@ npm run test:browser
 npm run test:features
 ```
 
-Use the same date and cache for both commands. `--install` updates local `public/data` and prints the location of its backup under `.cache/release-*/previous`. Publishing is a separate step described in the [hosting guide](../docs/architecture.md#hosting). Vite generates the small train-specific downloads during the build. They must use the same snapshot as the national files.
+Use the same date and cache for both commands. `--install` updates local `public/data` and `public/photos/credits.html` and prints the location of the data backup under `.cache/release-*/previous`. Publishing is a separate step described in the [hosting guide](../docs/architecture.md#hosting). Vite generates the small train-specific downloads during the build. They must use the same snapshot as the national files.
 
 | Flag | Effect |
 | --- | --- |
@@ -48,16 +48,18 @@ Use the same date and cache for both commands. `--install` updates local `public
 | `--references` | Fetch the station and regional references again. |
 | `--pdf-python PATH` | Run PDF extraction with a separate Python interpreter containing pdfplumber. |
 
-A new snapshot changes the baseline schedule and historical timing model. The train and station report lookups are separate, on-demand requests. [Data notes and licences](../public/data/README.txt) describe coverage.
+A new snapshot changes the baseline schedule and historical timing model. Network, train and station reports come from separate browser requests. The builder never queries the live provider. [Data notes and licences](../public/data/README.txt) describe coverage.
 
 When changing the route builder, compare station approaches as well as the match count. A matched railway can still lead a train into a siding. The Python tests cover long through lines, switch direction and platform offsets. The app tests check both Katra departures and several suburban yards. The [3D guide](../docs/rides/README.md) shows how to check an approach in the viewer.
 
 ## Check the installed map against later runs
 
-Use the same Python environment and two or more later daily files from the [pjay-in archive](https://huggingface.co/datasets/pjay-in/indian-railways-delays). One file also works for a quick check. For the 14 December 2026 snapshot, run the following from the repository root.
+Use daily files from the [pjay-in archive](https://huggingface.co/datasets/pjay-in/indian-railways-delays) after the snapshot’s cutoff. Include several extra archive days to let overnight trains finish. Use `--origin-through` to fix the last eligible start. To reproduce the December audit with the older snapshot, first put the six daily files for 15–20 December 2026 in `.cache/rail/history`. The commands below keep the installed map intact.
 
 ```sh
-.cache/tools/bin/python scripts/replay.py .cache/rail/history/2026-12-15.parquet .cache/rail/history/2026-12-16.parquet
+mkdir -p .cache/replay
+git archive 79c842e47047bdb2bb81a5a825e19d421c347c94 public/data/services.bin public/data/alignments.bin | tar -x -C .cache/replay
+TRAINRADAR_DATA="$PWD/.cache/replay/public/data" .cache/tools/bin/python scripts/replay.py --origin-through 2026-12-17 .cache/rail/history/2026-12-1[5-9].parquet .cache/rail/history/2026-12-20.parquet
 ```
 
 [replay.py](replay.py) exports reported clocks to a temporary file. [replay.mjs](replay.mjs) runs the map, Nearby and train report code offline. It skips origin dates through the installed snapshot date. Set `TRAINRADAR_DATA` to test a staged data folder. See the [accuracy guide](../docs/accuracy.md) for selection rules and how to interpret the results.
@@ -66,7 +68,7 @@ Use the same Python environment and two or more later daily files from the [pjay
 
 The regular refresh runs [station_delays.py](station_delays.py) after packing the timetable. It reads 35 consecutive daily archives, with 26 earlier days as the reference, seven days on the map and two more archive dates to allow overnight trains to finish. The station dates can end before the timetable date. See the [rating and coverage rules](../docs/roadmap.md#4-station-disruption-index).
 
-To reproduce the included comparison in isolation, use the daily Parquet files from 12 November through 16 December 2026. With these as the latest 35 files in the history folder, run the following commands.
+To reproduce the included comparison in isolation, use the daily Parquet files from 16 November through 20 December 2026. With these as the latest 35 files in the history folder, run the following commands.
 
 ```sh
 mkdir -p .cache/comparison

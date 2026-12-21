@@ -7,7 +7,7 @@ import {
   numberFormat,
   type Performance,
 } from '../core/catalog'
-import { type Run, run, traverse, speedText, maxSpeed } from '../core/motion'
+import { type Run, run, traverse, speedText, maxSpeed, serving } from '../core/motion'
 import { route, heading, routeFacts, clamp } from '../core/geometry'
 import { duration, MIN, delayLabel, dayLabel, start, today } from '../core/time'
 import { Heading } from './common'
@@ -24,7 +24,7 @@ function SpeedCard({ r }: { r: Run }) {
     const xy = (minute: number, v: number) =>
       ((300 * (minute - begin)) / span).toFixed(2) + ',' + (79 - 72 * clamp(v / 165)).toFixed(2)
     for (const [i, l] of trip.legs.entries()) {
-      if (!l.match || r.fix?.unresolvedStop === i || r.fix?.cancelled) continue
+      if (!l.match || r.fix?.unresolvedStop === i || !serving(r.fix, i, true)) continue
       const a = times[2 * i + 1],
         b = times[2 * i + 2]
       let path = ''

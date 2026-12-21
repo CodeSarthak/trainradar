@@ -9,6 +9,7 @@ import {
   coachesOf,
   validPlatform,
   timestamp,
+  unreported,
 } from './reportFields.ts'
 
 export type BoardReport = {
@@ -91,6 +92,12 @@ export function readBoard(raw: unknown, code: string, now = Date.now()): BoardRe
     const coaches = coachesOf(r)
     const from = text(r.from_code ?? live.source_station),
       to = text(r.to_code ?? live.destination_station)
+    if (t && ((from && from !== t.stops[0][0]) || (to && to !== t.stops.at(-1)![0]))) continue
+    if (
+      (live.source_station && text(live.source_station) !== from) ||
+      (live.destination_station && text(live.destination_station) !== to)
+    )
+      continue
     // A board can include nearby stations and several runs of the same train.
     // Verify arrival and departure separately, including the origin date.
     const scheduled = (value: unknown, field: 1 | 2) => {
@@ -145,8 +152,12 @@ export function readBoard(raw: unknown, code: string, now = Date.now()): BoardRe
       dep,
       eta,
       etd,
-      arrived: live.arrived === true && confirmed(arrival),
-      departed: live.departed === true && etd !== undefined && confirmed(departure),
+      arrived: live.arrived === true && !unreported(live, 'arrival') && confirmed(arrival),
+      departed:
+        live.departed === true &&
+        !unreported(live, 'departure') &&
+        etd !== undefined &&
+        confirmed(departure),
       cancelled: dated && live.cancelled === true,
       checked: dated ? stamp : undefined,
     }

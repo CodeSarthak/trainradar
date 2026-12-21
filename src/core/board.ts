@@ -20,6 +20,7 @@ export type EventLine = {
   listed?: boolean
   actual?: boolean
   cancelled?: boolean
+  advisory?: 'Diverted' | 'On hold' | 'Changed'
   extra?: boolean
 }
 export function stationEvents(
@@ -98,7 +99,11 @@ export function stationEvents(
     if (!now(at)) continue
     const actual = checked !== undefined || !!preferBoard
     const delay =
-      actual || posted !== undefined || (dep ? call?.departure : call?.arrival) !== undefined
+      actual ||
+      posted !== undefined ||
+      (fix?.network && fresh(fix, ts)) ||
+      fix?.revisedDeparture !== undefined ||
+      (dep ? call?.departure : call?.arrival) !== undefined
         ? Math.round((at - scheduled) / MIN)
         : undefined
     const reported =
@@ -108,7 +113,12 @@ export function stationEvents(
       num: t.num,
       train: t,
       day,
-      title: kind === 'destination' ? 'From ' + t.from : t.to,
+      title:
+        kind === 'destination'
+          ? 'From ' + (fix?.first ? name(t.stops[fix.first][0]) : t.from)
+          : fix?.last
+            ? name(t.stops[fix.last][0])
+            : t.to,
       route: t.name,
       event: dep ? 'Dep' : 'Arr',
       at,
@@ -119,6 +129,46 @@ export function stationEvents(
       actual: actual && !match?.cancelled,
       cancelled: match?.cancelled,
     })
+  }
+  // Keep a dated cancellation visible on the station board, while map,
+  // Nearby, passes and connection search all exclude it from live service.
+  for (const fix of Object.values(fixes)) {
+    if (!fix.cancelled && !fix.held && !fix.changedRoute && !fix.first && !fix.last) continue
+    const t = numbered.get(fix.number)
+    if (!t) continue
+    for (const [index, [station, a, d]] of t.stops.entries()) {
+      if (code !== station) continue
+      const cancelled = fix.cancelled || !!fix.calls[index]?.skipped
+      if (!cancelled && !fix.held && !fix.changedRoute) continue
+      const origin = index === 0,
+        final = index === t.stops.length - 1
+      if ((origin && filter === 'arrive') || (final && filter === 'depart')) continue
+      const dep =
+        origin ||
+        filter === 'depart' ||
+        (filter === 'all' && !final && start(fix.day) + a * MIN < ts)
+      const at = start(fix.day) + (dep ? d : a) * MIN
+      if (!now(at)) continue
+      lines.push({
+        id: t.num + '@' + fix.day + '-' + index,
+        num: t.num,
+        train: t,
+        day: fix.day,
+        title: final ? 'From ' + t.from : t.to,
+        route: t.name,
+        event: dep ? 'Dep' : 'Arr',
+        at,
+        scheduled: at,
+        cancelled,
+        advisory: cancelled
+          ? undefined
+          : fix.held
+            ? 'On hold'
+            : fix.changedRoute === 'diverted'
+              ? 'Diverted'
+              : 'Changed',
+      })
+    }
   }
   // An explicitly checked board may include a new service not in the local
   // snapshot. Only surface a station-matched dated call, never an invented route.

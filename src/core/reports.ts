@@ -1,7 +1,14 @@
 import { type Stop, type Train, makeTrain, stations, point, numbered } from './catalog.ts'
 import { leg, nearestOn, route, indexAt } from './geometry.ts'
-import { minimumMinutes, projectedMinimum, type Fix, type Call, type Anchor } from './motion.ts'
-import { dayString, MIN, sinceStart } from './time.ts'
+import {
+  expectedDwell,
+  minimumMinutes,
+  projectedMinimum,
+  type Fix,
+  type Call,
+  type Anchor,
+} from './motion.ts'
+import { dayString, MIN, sinceStart, start } from './time.ts'
 import {
   type Obj,
   record,
@@ -12,30 +19,39 @@ import {
   coachesOf,
   validPlatform,
   timestamp,
+  denied,
+  unreported,
 } from './reportFields.ts'
 
 export { readBoard, type BoardReport } from './boardReports.ts'
 export class RouteMismatch extends Error {}
 
-// All remote requests originate from a selection or an explicit search. Keep
+// A map open, a selection or an explicit refresh can overlap. Keep
 // the shared provider out of map animation, polling and bulk data generation.
 const pending = new Map<string, Promise<unknown>>()
 const memory = new Map<string, { stamp: number; data: unknown }>()
-let lastRequest = 0
-export async function request(
-  path: 'train/live/status' | 'station/live' | 'train/schedule' | 'search/route',
-  body: Obj,
-) {
+let nextSlot = Promise.resolve()
+type Lookup = 'train/live/status' | 'station/live' | 'train/schedule' | 'search/route'
+type Network =
+  'live/map' | 'live/exceptions?limit=1000' | `live/exceptions?limit=1000&page=${number}`
+
+export function request(path: Lookup, body: Obj): Promise<unknown>
+export function request(path: Network): Promise<unknown>
+export async function request(path: Lookup | Network, body?: Obj) {
   const key = path + JSON.stringify(body)
   const previous = memory.get(key)
   if (previous && Date.now() - previous.stamp < 60_000) return previous.data
   if (pending.has(key)) return pending.get(key)!
-  if (Date.now() - lastRequest < 280) throw Error('Please wait a moment before checking again.')
-  lastRequest = Date.now()
+  if (pending.size >= 5) throw Error('Please wait a moment before checking again.')
+  // Space the starts, not the responses. A slow map must not hold up an
+  // individual train lookup. Real timers also work on a frozen replay clock.
+  const slot = nextSlot
+  nextSlot = slot.then(() => new Promise<void>((resolve) => setTimeout(resolve, 280)))
   const current = (async () => {
+    await slot
     const response = await fetch('https://lokox.devh.in/api/v1/' + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: body ? 'POST' : 'GET',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(12_000),
       referrerPolicy: 'no-referrer',
@@ -89,10 +105,10 @@ function readCall(r: Obj, day: number, observed: number, eligible: boolean, here
   return {
     arrival,
     departure,
-    arrived: measured(arrival) && r.arrived !== false,
+    arrived: measured(arrival) && !unreported(r, 'arrival'),
     departed:
       measured(departure) &&
-      r.departed !== false &&
+      !unreported(r, 'departure') &&
       !(
         here &&
         r.stops === true &&
@@ -143,11 +159,16 @@ function fitHistory(baseline: Float64Array, calls: Call[]) {
 
 export function readReport(raw: unknown, t: Train, day: number, now = Date.now()): Fix {
   const data = record(raw)
+  if (data.success === false) throw Error('No report')
   const o = record(data.data ?? data)
   const date = dayString(day)
   const d = text(o.start_date)
-  const n = text(o.train_number)
-  if ((d && d !== date && d !== date.split('-').reverse().join('-')) || (n && n !== t.num))
+  const numbers = [text(o.train_number), text(o.train_no)].filter(Boolean)
+  const n = numbers[0]
+  if (
+    (d && d !== date && d !== date.split('-').reverse().join('-')) ||
+    numbers.some((num) => num !== t.num)
+  )
     throw Error('Different run')
   if (
     (o.source_station && text(o.source_station) !== t.stops[0][0]) ||
@@ -174,27 +195,94 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
       })
     }
   }
-  const cancelled = o.cancelled === true || o.is_cancelled === true || o.status === 'CANCELLED'
+  const statuses = [o.status, o.running_status].map((s) =>
+    text(s).toUpperCase().replace(/[ -]/g, '_'),
+  )
+  // A shortened service can still be moving. It is never safe to convert
+  // a station exception into a full cancellation.
+  const cancelled =
+    o.cancelled === true || o.is_cancelled === true || statuses.includes('CANCELLED')
+  const changedRoute = statuses.includes('DIVERTED')
+    ? 'diverted'
+    : [
+          'PARTIALLY_CANCELLED',
+          'SHORT_ORIGINATED',
+          'SHORT_TERMINATED',
+          'PARTIAL_SOURCE',
+          'PARTIAL_DESTINATION',
+        ].some((s) => statuses.includes(s))
+      ? 'partial'
+      : undefined
+  if (changedRoute && (!d || !n || cancelled)) throw new RouteMismatch('Route changed')
+  if (cancelled && (o.partially_cancelled || o.partiallyCancelled || statuses.includes('RUNNING')))
+    throw new RouteMismatch('Conflicting cancellation')
   if (cancelled && (!n || !d)) throw Error('Unidentified cancellation')
+  if (!cancelled && !n && !d) throw Error('Unidentified report')
+  if (changedRoute || (!cancelled && statuses.includes('NOT_STARTED'))) {
+    if (!n || !d || (!changedRoute && statuses.includes('RUNNING')))
+      throw Error('Unidentified hold')
+    // A dated hold can be known without any actual station clock. Never
+    // treat the scheduled time at the origin as a departure in this case.
+    return {
+      day,
+      number: t.num,
+      stamp,
+      checked: now,
+      held: !changedRoute,
+      changedRoute,
+      eta: true,
+      cancelled: false,
+      station: changedRoute ? '' : t.stops[0][0],
+      times: t.times,
+      calls: [],
+    }
+  }
   if ((cur < 0 || !rows.length) && !cancelled) throw Error('No report')
-  const station = codes[cur] || currentCode
-  if (!cancelled && (!station || (currentCode && currentCode !== station)))
-    throw Error('Station mismatch')
-  const calls: Call[] = []
   const positions: number[] = []
-  // A feed-level ETA describes the current point. Earlier stops can still
-  // have dated observations, including the previous departure.
-  const callAt = (i: number) =>
-    readCall(rows[i], day, observed, i < cur || (i === cur && o.eta !== true), i === cur)
   let last = -1
   for (const [code] of t.stops) {
     const ix = codes.indexOf(code, last + 1)
     if (ix >= 0) last = ix
     positions.push(ix)
-    calls.push(ix >= 0 ? callAt(ix) : {})
   }
   if (!cancelled && positions.filter((i) => i >= 0).length < 2)
     throw new RouteMismatch('Route mismatch')
+  // The summary can advance to a signal box before the stop list updates.
+  // Ignore both competing positions and their forecasts. An earlier dated
+  // departure is usable only on a complete, ordered, clock-matched route.
+  const conflict = !cancelled && !!currentCode && currentCode !== codes[cur]
+  if (conflict) {
+    if (!d || positions.includes(-1)) throw new RouteMismatch('Station mismatch')
+    const summary = codes.indexOf(currentCode)
+    const limit = summary < 0 ? cur : Math.min(cur, summary)
+    const index = positions.findLastIndex((ix, i) => {
+      if (ix >= limit || i === t.stops.length - 1) return false
+      const call = readCall(rows[ix], day, observed, true, true)
+      return (
+        call.departed &&
+        call.scheduledDeparture !== undefined &&
+        Math.abs(call.scheduledDeparture - t.stops[i][2]) <= 2
+      )
+    })
+    if (index < 0) throw new RouteMismatch('Station mismatch')
+    cur = positions[index]
+  }
+  const station = codes[cur] || currentCode
+  if (!cancelled && !station) throw Error('Station mismatch')
+  // A feed-level ETA describes the current point. Earlier stops can still
+  // have dated observations, including the previous departure.
+  const callAt = (i: number) =>
+    readCall(
+      rows[i],
+      day,
+      observed,
+      i < cur || (i === cur && (conflict || o.eta !== true)),
+      i === cur,
+    )
+  const calls: Call[] = positions.map((ix) => (ix < 0 || (conflict && ix > cur) ? {} : callAt(ix)))
+  const originClock = calls[0].scheduledDeparture
+  if (!cancelled && originClock !== undefined && Math.abs(originClock - t.stops[0][2]) > 12 * 60)
+    throw new RouteMismatch('Inconsistent origin day')
   const currentIndex = cur >= 0 ? positions.indexOf(cur) : -1
   const lastStop = positions.findLastIndex((v) => v >= 0 && v <= cur)
   const curr = rows[cur] || {}
@@ -222,7 +310,7 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
       ? difference
       : value
   const trip = route(t)
-  const reportedDistance = numeric(o.distance)
+  const reportedDistance = conflict ? undefined : numeric(o.distance)
   const totalFromFeed = numeric(rows.at(-1)?.distance)
   const total =
     reportedDistance !== undefined &&
@@ -269,19 +357,25 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
     const adjusted = delay !== undefined ? scheduled + delay : times[2 * i]
     const prev = times[2 * i - 1]
     let a = c.arrived ? c.arrival! : future ? (c.arrival ?? adjusted) : times[i * 2]
-    const dwell = Math.max(0.3, Math.min(2, s[2] - s[1]))
     if (i && !c.arrived && future) {
       const typical = travel(i - 1)
+      // Carry the measured offset through fitted sections. Resetting each
+      // missing ETA to the printed timetable can erase hours of delay.
       if (
         c.arrival === undefined &&
-        calls[i - 1].departed &&
-        (i - 1 === currentIndex || delay === undefined)
+        firstForecast > 0 &&
+        !(currentIndex < 0 && i === lastStop + 1 && delay !== undefined)
       )
         a = prev + typical
       const clockMin = projectedMinimum(t, i - 1, trip.legs[i - 1].total)
       const invalid = a <= observed || a - prev < clockMin || a - prev < 0.66 * typical
-      a = Math.max(observed, prev + (invalid || unresolvedStop === i - 1 ? typical : clockMin), a)
+      const floor = time !== undefined && observed - time <= 30 ? observed : -Infinity
+      a = Math.max(floor, prev + (invalid || unresolvedStop === i - 1 ? typical : clockMin), a)
     }
+    const dwell =
+      c.departure !== undefined && c.departure > observed && c.departure > a
+        ? 0.3
+        : expectedDwell(t, i)
     let b = c.departed
       ? c.departure!
       : future || c.arrived
@@ -289,13 +383,21 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
         : times[i * 2 + 1]
     if (!c.departed && (future || c.arrived))
       b = Math.max(b, a + dwell, c.scheduledDeparture ?? s[2])
-    if (unresolvedStop === i) b = Math.max(observed + dwell, b)
+    if (unresolvedStop === i) b = Math.max(observed + 1, b)
     times[2 * i] = i === 0 ? b : c.arrived ? a : Math.max(prev + 0.05, a)
     times[2 * i + 1] =
       i === calls.length - 1 || c.skipped ? times[2 * i] : Math.max(times[2 * i], b)
   }
   let anchor: Anchor | undefined
-  if (!cancelled && total !== undefined && total > 0 && unresolvedStop === undefined) {
+  if (
+    !cancelled &&
+    !denied(curr.reported) &&
+    time !== undefined &&
+    observed - time <= 30 &&
+    total !== undefined &&
+    total > 0 &&
+    unresolvedStop === undefined
+  ) {
     const i = distanceIndex
     if (
       i === lastStop &&
@@ -342,6 +444,8 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
   })
   return {
     stamp,
+    eventStamp: time === undefined || cancelled ? undefined : start(day) + time * MIN,
+    eventIndex: time === undefined || cancelled || lastStop < 0 ? undefined : lastStop,
     station,
     delay,
     delayEvent,
@@ -357,6 +461,27 @@ export function readReport(raw: unknown, t: Train, day: number, now = Date.now()
     passed,
     coaches: coachesOf(o),
   }
+}
+
+// A newer envelope can contain an older event. Avoid rolling a train back
+// because a provider only refreshed its cache or returned an ETA.
+export function supersedes(prior: Fix | undefined, next: Fix) {
+  if (!prior) return true
+  if (prior.day !== next.day || prior.number !== next.number || next.stamp < prior.stamp)
+    return false
+  if (next.cancelled) return true
+  if (prior.cancelled) return false
+  if (next.changedRoute) return true
+  if (prior.changedRoute && (!next.eventStamp || next.eventStamp <= prior.stamp || next.board))
+    return false
+  if (
+    prior.eventIndex !== undefined &&
+    next.eventIndex !== undefined &&
+    next.eventIndex < prior.eventIndex
+  )
+    return false
+  if (prior.eventStamp === undefined) return true
+  return next.eventStamp !== undefined && next.eventStamp >= prior.eventStamp
 }
 
 function readClock(v: unknown) {

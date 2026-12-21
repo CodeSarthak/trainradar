@@ -15,6 +15,7 @@ import {
 import { classes, groups, numberFormat } from '../core/catalog'
 import { clock, dayLabel, today, MIN, start, DAY } from '../core/time'
 import { useApp } from './controller'
+import { NetworkUpdates } from './NetworkUpdates'
 import { Heading } from './common'
 
 function Switch({
@@ -234,6 +235,7 @@ export function Counts() {
           {numberFormat(a.runs.length)} match your current {a.scope ? 'search' : 'filters'}.
         </p>
       )}
+      <NetworkUpdates />
       <div className="counts-bars">
         {list.map((x) => (
           <button
@@ -254,8 +256,8 @@ export function Counts() {
         ))}
       </div>
       <p className="note">
-        This is a timetable-based count for the services we cover. The map hides overlapping markers
-        as you zoom out. A train may have multiple departures on the move at once.
+        The map combines recent reports, timetables and past journeys. As you zoom out, the map
+        hides overlapping markers.
       </p>
       <button className="wide-link" onClick={() => a.navigate({ kind: 'rank', sort: 'parcel' })}>
         <TrainFront size={16} />

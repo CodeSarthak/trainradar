@@ -18,15 +18,18 @@ import { name, stations, numberFormat, unitArt } from '../core/catalog'
 import {
   type Run,
   inProgress,
-  progress,
+  unavailable,
+  hiddenPosition,
+  waitingForDeparture,
   distanceCovered,
   fresh,
+  recentEvent,
   speedText,
   nextStopIndex,
   canReport,
 } from '../core/motion'
 import { route } from '../core/geometry'
-import { duration, relative, clock, fmt, delayLabel, dayLabel } from '../core/time'
+import { duration, relative, clock, fmt, delayLabel, dayLabel, today } from '../core/time'
 import { trainAlbum } from '../core/photos'
 import { Cover } from './Photos'
 import { TrainArt } from '../TrainArt'
@@ -99,20 +102,30 @@ function Journey({ r }: { r: Run }) {
   const t = r.train,
     trip = route(t),
     stops = t.stops
-  const pct = progress(r),
-    covered = distanceCovered(r)
+  const first = r.fix?.first ?? 0,
+    last = r.fix?.last ?? stops.length - 1
+  const total = trip.starts[last] - trip.starts[first]
+  const covered = Math.max(0, distanceCovered(r) - trip.starts[first])
+  const pct = covered / (total || 1)
   const next = nextStopIndex(r),
     atStop = r.phase === 'stopped'
-  const event = atStop ? r.times[r.index * 2 + 1] : r.times[next * 2]
+  const event = atStop
+    ? r.times[r.index * 2 + 1]
+    : r.times[next * 2 + (r.phase === 'waiting' ? 1 : 0)]
   const when = atStop ? r.index : next,
     code = stops[when][0]
   const finish = r.phase === 'arrived'
   const call = r.fix?.calls[when]
   const arrival = call?.arrived ? call.arrival : undefined
   const cancelled = r.phase === 'cancelled'
+  const revised = r.fix?.revisedDeparture
+  const fromMinute = revised === undefined ? stops[first][2] : r.times[2 * first + 1]
+  const toMinute = revised === undefined ? stops[last][1] : r.times[2 * last]
+  const waitingForNewTime = waitingForDeparture(r)
   const delay = r.fix?.delay
   const unconfirmed = r.fix?.unresolvedStop === r.index
-  const report = r.fix && fresh(r.fix, a.now)
+  const report = recentEvent(r.fix, a.now)
+  const evidenceTime = r.fix?.eventStamp ?? r.fix?.stamp
   // This delay belongs to the most recent observed event. The next station
   // and the destination can each have a different predicted delay.
   const observation =
@@ -127,31 +140,83 @@ function Journey({ r }: { r: Run }) {
   // A late train may still be running after its projected arrival. A manual
   // check is available for that dated run without polling other services.
   const justFinished = finish && arrival === undefined && r.mins - event <= 12 * 60
-  const liveButton = a.routeReady && a.clock.live && canReport(t) && (inProgress(r) || justFinished)
+  const liveButton =
+    a.routeReady &&
+    a.clock.live &&
+    canReport(t) &&
+    (inProgress(r) || justFinished || waitingForNewTime)
   return (
     <>
+      {cancelled && (
+        <p className="notice">
+          <TriangleAlert size={16} />{' '}
+          {r.fix?.disputed
+            ? 'Conflicting reports. Check this run on NTES.'
+            : 'This run was reported cancelled.'}
+        </p>
+      )}
+      {revised !== undefined && (
+        <p className="notice">
+          <Clock3 size={16} />
+          <span>
+            Rescheduled to {dayLabel(r.day + Math.floor(fromMinute / 1440))} · {clock(revised)} IST
+          </span>
+        </p>
+      )}
+      {r.fix?.held && (
+        <p className="notice">
+          <Clock3 size={16} />
+          Departure unconfirmed. Refresh before travelling.
+        </p>
+      )}
+      {r.fix?.changedRoute && (
+        <p className="notice">
+          <TriangleAlert size={16} />
+          {r.fix.changedRoute === 'diverted' ? 'Diverted' : 'Partially cancelled'}. Showing the
+          booked stops only. Verify the route on NTES.
+        </p>
+      )}
+      {(first > 0 || last < stops.length - 1) && (
+        <p className="notice">
+          <TriangleAlert size={16} />
+          {first > 0
+            ? 'Starts at ' + name(stops[first][0])
+            : 'Terminates at ' + name(stops[last][0])}{' '}
+          on this run.
+        </p>
+      )}
       <div className="journey">
         <div className="trip-ends">
-          <button onClick={() => a.openStation(stops[0][0])}>{t.from}</button>
+          <button onClick={() => a.openStation(stops[first][0])}>
+            {first ? name(stops[first][0]) : t.from}
+          </button>
           <ArrowRight size={16} />
-          <button onClick={() => a.openStation(stops.at(-1)![0])}>{t.to}</button>
+          <button onClick={() => a.openStation(stops[last][0])}>
+            {last === stops.length - 1 ? t.to : name(stops[last][0])}
+          </button>
         </div>
-        <div className="progress-line">
-          <i style={{ width: pct * 100 + '%' }} />
-        </div>
+        {!unavailable(r) && !r.fix?.held && (
+          <div className="progress-line">
+            <i style={{ width: pct * 100 + '%' }} />
+          </div>
+        )}
         <div className="trip-sub">
-          <span>{fmt(stops[0][2])}</span>
           <span>
-            {!cancelled && numberFormat(covered) + ' of '}
-            {numberFormat(trip.total)} km
+            {fmt(fromMinute)}
+            {fromMinute >= 1440 ? <sup> +{Math.floor(fromMinute / 1440)}</sup> : null}
           </span>
           <span>
-            {fmt(stops.at(-1)![1])}
-            {stops.at(-1)![1] > 1439 ? <sup> +{Math.floor(stops.at(-1)![1] / 1440)}</sup> : null}
+            {!unavailable(r) && !r.fix?.held && numberFormat(covered) + ' of '}
+            {numberFormat(total)} km
+          </span>
+          <span>
+            {revised !== undefined && 'Est. '}
+            {fmt(toMinute)}
+            {toMinute >= 1440 ? <sup> +{Math.floor(toMinute / 1440)}</sup> : null}
           </span>
         </div>
       </div>
-      {!cancelled && (
+      {!unavailable(r) && !r.fix?.held && (
         <div className="dashboard-stats">
           <button
             className="speed"
@@ -167,7 +232,7 @@ function Journey({ r }: { r: Run }) {
           >
             <Dial speed={r.speedKnown ? r.speed : 0} />
             <span>
-              <b>{speedText(r)}</b>
+              <b>{waitingForNewTime ? '—' : speedText(r)}</b>
               <small>km/h</small>
             </span>
           </button>
@@ -193,7 +258,7 @@ function Journey({ r }: { r: Run }) {
             </div>
           ) : (
             <div className="arrival">
-              <b>{numberFormat(trip.total - covered)}</b>
+              <b>{numberFormat(total - covered)}</b>
               <small>km left</small>
             </div>
           )}
@@ -213,7 +278,7 @@ function Journey({ r }: { r: Run }) {
           {a.follow ? 'Following' : 'Follow'}
         </button>
         <button
-          disabled={a.waitingForRide || cancelled}
+          disabled={a.waitingForRide || hiddenPosition(r)}
           aria-busy={a.waitingForRide}
           className="solid"
           onClick={() => a.ride()}
@@ -227,7 +292,7 @@ function Journey({ r }: { r: Run }) {
           {name(a.spotlight)} board <ChevronRight size={16} />
         </button>
       )}
-      {r.phase === 'waiting' && (
+      {r.phase === 'waiting' && !waitingForNewTime && (
         <button className="wide-link" onClick={() => a.jumpToTrain(r)}>
           <Play size={15} />
           Preview from departure{' '}
@@ -236,13 +301,23 @@ function Journey({ r }: { r: Run }) {
           </span>
         </button>
       )}
-      {cancelled && (
+      {a.updates.unavailable && !cancelled && a.clock.live && (
         <p className="notice">
-          <TriangleAlert size={16} /> This run was reported cancelled.
+          <TriangleAlert size={16} />
+          Service changes may be missing. Check NTES.
         </p>
       )}
       <div className="report">
-        {loading ? (
+        {r.fix?.bulletin ? (
+          <span className="report-source">
+            {revised !== undefined
+              ? r.phase === 'waiting'
+                ? 'Departure unconfirmed · '
+                : 'Revised estimate · '
+              : 'Service notice · '}
+            <time dateTime={new Date(r.fix.stamp).toISOString()}>{clock(r.fix.stamp)} IST</time>
+          </span>
+        ) : loading ? (
           <>
             <RefreshCw className="spin" size={13} /> Checking the latest report…
           </>
@@ -251,14 +326,34 @@ function Journey({ r }: { r: Run }) {
             <TriangleAlert size={13} />
             <span>Route mismatch · verify stops on NTES</span>
           </>
-        ) : r.fix ? (
+        ) : r.fix && evidenceTime !== undefined ? (
           <>
             <i className={report ? 'pulse' : 'soft-dot'} />{' '}
-            <span className="report-source" title="Train status via Loko · Where Is My Train">
-              {report ? (r.fix.eta ? 'Update' : 'Reported') : 'Projected since'}
+            <span
+              className="report-source"
+              title={'Train status via Loko · Source updated ' + clock(r.fix.stamp) + ' IST'}
+            >
+              {cancelled
+                ? 'Cancellation update'
+                : r.fix.changedRoute
+                  ? 'Route update'
+                  : r.fix.network
+                    ? fresh(r.fix, a.now)
+                      ? 'Map estimate'
+                      : 'Projected since'
+                    : r.fix.held
+                      ? 'Awaiting departure'
+                      : report
+                        ? 'Reported'
+                        : r.fix.eventStamp !== undefined
+                          ? 'Projected since'
+                          : 'Forecast update'}
               {r.fix.station && <span> · {name(r.fix.station)}</span>}
               {' · '}
-              <time dateTime={new Date(r.fix.stamp).toISOString()}>{clock(r.fix.stamp)} IST</time>
+              <time dateTime={new Date(evidenceTime).toISOString()}>
+                {today(evidenceTime) !== today(a.now) && dayLabel(today(evidenceTime)) + ' '}
+                {clock(evidenceTime)} IST
+              </time>
             </span>
           </>
         ) : (
@@ -304,7 +399,7 @@ function StopTable({ r }: { r: Run }) {
   const [limit, setLimit] = useState(25)
   const startRow = Math.max(0, earlier - 1)
   const nextIndex = r.phase === 'stopped' ? r.index : nextStopIndex(r)
-  const recent = fresh(r.fix, a.now)
+  const recent = recentEvent(r.fix, a.now) && inProgress(r)
   const marker =
     r.phase === 'stopped'
       ? r.fix?.calls[nextIndex]?.arrived
@@ -318,7 +413,17 @@ function StopTable({ r }: { r: Run }) {
       <div className="stops-caption">
         <span>{stops.length} stations</span>
         <span>Schedule</span>
-        <span>{r.phase === 'cancelled' ? 'Cancelled' : recent ? 'Running' : 'Expected'}</span>
+        <span>
+          {r.phase === 'cancelled'
+            ? 'Cancelled'
+            : r.phase === 'changed'
+              ? 'Changed'
+              : r.fix?.held
+                ? 'On hold'
+                : recent
+                  ? 'Running'
+                  : 'Expected'}
+        </span>
       </div>
       {startRow > 0 && (
         <button className="more earlier" onClick={() => setPast(true)}>
@@ -330,9 +435,9 @@ function StopTable({ r }: { r: Run }) {
           const i = startRow + index
           const c = r.fix?.calls[i]
           const next = i === nextIndex && (inProgress(r) || r.phase === 'waiting') && !c?.skipped
-          const inactive = c?.skipped || r.phase === 'cancelled'
-          const first = i === 0,
-            last = i === stops.length - 1
+          const inactive = c?.skipped || unavailable(r) || r.fix?.held
+          const first = i === 0 || i === r.fix?.first,
+            last = i === stops.length - 1 || i === r.fix?.last
           const passed = r.mins >= r.times[2 * i + 1]
           const arrival =
             !first &&
@@ -380,7 +485,7 @@ function StopTable({ r }: { r: Run }) {
                 <span className={'runtime ' + (measured ? 'confirmed' : '')}>
                   {c?.skipped ? (
                     'Skipped'
-                  ) : r.phase === 'cancelled' ? (
+                  ) : inactive ? (
                     '—'
                   ) : (
                     <>

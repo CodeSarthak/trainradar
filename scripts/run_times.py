@@ -25,6 +25,7 @@ def generate(files, folder):
                            hour(scheduled_arrival)=23 and hour(scheduled_departure)=0
                     then scheduled_arrival-interval 1 day else scheduled_arrival end) over w due
             from read_parquet(?) where status='completed'
+              and (scheduled_arrival is not null or scheduled_departure is not null)
             window w as (partition by train_number,start_date order by seq)
         ), spans as (
             select n,a,b,(epoch(e)-epoch(d))/60 travel_mins,

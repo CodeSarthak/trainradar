@@ -63,16 +63,18 @@ For a first pull request, try a [story](src/core/stories.json), [station name co
 | `npm run preview` | Serve the built site locally |
 | `npm run test:browser` | Phone and desktop flows, including search, boards, sharing and 3D rides |
 | `npm run test:interactions` | Map selection, touch interactions and recovery when a 3D download fails |
-| `npm run test:features` | Train reports, skipped stops, Rail Passport, railway stories, delay comparisons, daily puzzles and exports |
+| `npm run test:features` | Cancellations, reschedules, report freshness, Rail Passport, railway stories, delay comparisons, daily puzzles and exports |
 | `npm run check:public` | Files Git would include, local paths, sensitive settings and documentation links |
 
 Build before running browser tests. They use installed Chrome by default. See the [contributor guide](CONTRIBUTING.md) for browser options, Python tests and ways to help.
 
 ## How accurate is the map?
 
-The [14 December 2026 snapshot](public/data/snapshot.json) covers **12,411 services and 8,414 stations**. A service can run on several days. The map counts runs at the selected time with the current filters. Two departures on different dates can share a train number and be moving at the same time.
+The [20 December 2026 snapshot](public/data/snapshot.json) covers **12,352 services and 8,411 stations**. A service can run on several days. The map counts runs at the selected time with the current filters. Two departures on different dates can share a train number and be moving at the same time.
 
-TrainRadar estimates movement between stations from timetables, railway geometry and historical running times. Selecting an eligible running train checks for a recent report. A check mark identifies a reported time. Positions between reports and the speeds on the map are estimates. Dotted segments mean the track match is uncertain. The snapshot is [refreshed manually](scripts/README.md). New services, diversions and cancellations can be missing. Check [NTES](https://enquiry.indianrail.gov.in/mntes/) before travelling.
+Open **Network updates** from the train count to see how many estimates use recent reports, review changes to today’s departures or refresh the map. The browser checks [Loko](https://loko.devh.in/docs) when you open the live map and uses the train number and origin date to match each report. A verified full cancellation removes that departure’s moving pin. Selecting an eligible train requests its running status. A check mark identifies a reported time.
+
+TrainRadar estimates movement and speed along mapped tracks using timetables, historical section times and available reports. Dotted sections indicate uncertain track geometry. The timetable is [refreshed manually](scripts/README.md). Delays, new services and cancellations can be missing. Check [NTES](https://enquiry.indianrail.gov.in/mntes/) before travelling.
 
 See [how we check estimates](docs/accuracy.md) for measured timing errors, Nearby results and instructions to repeat the tests offline.
 

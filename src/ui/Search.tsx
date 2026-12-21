@@ -91,6 +91,24 @@ export function FindPanel() {
     [term, a.running, question],
   )
   const exact = hits.find((t) => t.num.toLowerCase() === term.toLowerCase())
+  // A normal search prefers an active or upcoming departure. Keep a dated
+  // exception visible so searching a cancelled number doesn't silently show tomorrow.
+  const notices =
+    exact && a.clock.live
+      ? Object.values(a.fixes).filter(
+          (f) =>
+            f.number === exact.num &&
+            (f.cancelled ||
+              f.held ||
+              f.changedRoute ||
+              f.first !== undefined ||
+              f.last !== undefined ||
+              f.revisedDeparture !== undefined) &&
+            f.day !== a.viewRun(exact).day &&
+            f.day >= a.day - 1 &&
+            f.day <= a.day + 1,
+        )
+      : []
   const rows = useRef<HTMLDivElement>(null)
   useEffect(() => {
     setCursor(-1)
@@ -186,6 +204,26 @@ export function FindPanel() {
           </>
         ) : (
           <>
+            {exact &&
+              notices.map((f) => (
+                <Row
+                  key={f.day}
+                  train={exact}
+                  day={f.day}
+                  art={false}
+                  meta={
+                    dayLabel(f.day) +
+                    ' · ' +
+                    (f.cancelled
+                      ? 'Cancelled'
+                      : f.held
+                        ? 'On hold'
+                        : f.revisedDeparture
+                          ? 'Rescheduled'
+                          : 'Route changed')
+                  }
+                />
+              ))}
             {exact && <Row train={exact} />}
             {!!places.length && (
               <>

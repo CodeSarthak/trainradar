@@ -420,6 +420,12 @@
 .direction .lucide {
   opacity: 0.75;
 }
+.pass-evidence {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
 .crossing {
   display: flex;
   gap: 5px;

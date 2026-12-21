@@ -5,8 +5,8 @@ import { resolve } from 'node:path'
 import { preview } from 'vite'
 import { chromium, webkit } from 'playwright'
 import { read } from './data.mjs'
-import { passportChecks } from './passport.mjs'
-import { installNetwork, stationTrains, numbered } from '../src/core/catalog.ts'
+import { passportChecks, routeIsDrawn } from './passport.mjs'
+import { installNetwork, stationTrains, numbered, point } from '../src/core/catalog.ts'
 import { enabled } from '../src/core/motion.ts'
 import { MIN, start, today } from '../src/core/time.ts'
 
@@ -74,12 +74,13 @@ if (process.env.WEBKIT_PATH)
 assert(engines.length)
 async function features(browser, engine, width) {
   const phone = width < 720
+  const touch = phone || (engine === 'webkit' && process.env.WEBKIT_TOUCH === '1')
   const height = width === 320 ? 568 : phone ? 844 : 900
   const tag = engine + '-' + width
   const context = await browser.newContext({
     viewport: { width, height },
     isMobile: phone,
-    hasTouch: phone,
+    hasTouch: touch,
     deviceScaleFactor: 1,
     colorScheme: phone ? 'dark' : 'light',
     timezoneId: 'Asia/Kolkata',
@@ -103,8 +104,42 @@ async function features(browser, engine, width) {
   await page.addInitScript(() => {
     const fetch = window.fetch.bind(window)
     window.reportChecks = 0
+    window.mapChecks = 0
+    window.changeChecks = 0
     window.fetch = (query, ...options) => {
       const url = new URL(query?.url ?? query, location.href)
+      if (url.pathname.endsWith('/live/exceptions') && window.syntheticNotices) {
+        window.changeChecks++
+        const data = structuredClone(window.syntheticNotices)
+        if (sessionStorage.getItem('pages')) {
+          const page = Number(url.searchParams.get('page') || 1)
+          data.trains =
+            page === 1
+              ? [...data.trains, ...Array.from({ length: 1000 - data.trains.length }, () => ({}))]
+              : [
+                  {
+                    ...data.trains[0],
+                    trainNumber: '12627',
+                    sourceStationCode: 'SBC',
+                    destinationStationCode: 'NDLS',
+                  },
+                ]
+          return Promise.resolve(
+            Response.json({
+              success: true,
+              data,
+              meta: { page, limit: 1000, total: 1001, totalPages: 2 },
+            }),
+          )
+        }
+        if (sessionStorage.getItem('stale'))
+          data.summary.updatedAt = new Date(Date.now() - 20 * 60000).toISOString()
+        return Promise.resolve(Response.json({ success: true, data }))
+      }
+      if (url.pathname.endsWith('/live/map') && window.syntheticMap) {
+        window.mapChecks++
+        return Promise.resolve(Response.json(window.syntheticMap))
+      }
       if (url.pathname.endsWith('/train/live/status') && window.syntheticTrain) {
         return Promise.resolve(Response.json(window.syntheticTrain))
       }
@@ -143,7 +178,7 @@ async function features(browser, engine, width) {
   }
   const loc = (s) => page.locator(s).first()
   const visible = (s) => loc(s).waitFor({ state: 'visible' })
-  const click = (s) => (phone ? loc(s).tap() : loc(s).click())
+  const click = (s) => (touch ? loc(s).tap() : loc(s).click())
   const snap = async (name) => {
     await page.evaluate(async () => {
       await document.fonts.ready
@@ -162,21 +197,29 @@ async function features(browser, engine, width) {
     assert.deepEqual(overflow, [], name + ' horizontal overflow ' + overflow)
   }
   const tapLabel = async (pattern) => {
-    const { x, y } = await page.evaluate((re) => {
-      const edge = document.querySelector('.panel').getBoundingClientRect()
-      return window
-        .inkLabels()
-        .find(
-          (p) =>
-            new RegExp(re).test(p.label) &&
-            p.x > 20 &&
-            p.y > 70 &&
-            p.x < innerWidth - 60 &&
-            p.y < innerHeight - 68 &&
-            (p.x > edge.right || p.y < edge.top),
-        )
-    }, pattern.source)
-    if (phone) await page.touchscreen.tap(x, y)
+    // The map can finish drawing its labels after the mobile panel collapses.
+    // Wait for a tappable label instead of assuming the next frame is ready.
+    const label = await page.waitForFunction(
+      (re) => {
+        const edge = document.querySelector('.panel').getBoundingClientRect()
+        return window
+          .inkLabels()
+          .find(
+            (p) =>
+              new RegExp(re).test(p.label) &&
+              p.x > 20 &&
+              p.y > 70 &&
+              p.x < innerWidth - 60 &&
+              p.y < innerHeight - 68 &&
+              (p.x > edge.right || p.y < edge.top),
+          )
+      },
+      pattern.source,
+      { timeout: 10000 },
+    )
+    const { x, y } = await label.jsonValue()
+    await label.dispose()
+    if (touch) await page.touchscreen.tap(x, y)
     else await page.mouse.click(x, y)
   }
   const checkTicket = async (image, button, filename, href, shot) => {
@@ -231,6 +274,140 @@ async function features(browser, engine, width) {
     )
     await snap('export')
   }
+  async function changeChecks() {
+    // Match the free browser client's dated messages. No live requests.
+    const now = Date.parse('2026-12-18T18:35:00+05:30')
+    const stamp = new Date(now).toISOString()
+    const change = (number, status, primaryType, extra = {}) => {
+      const t = numbered.get(number)
+      return {
+        trainNumber: number,
+        startDate: '2026-12-18',
+        lastUpdatedAt: stamp,
+        status,
+        primaryType,
+        sourceStationCode: t.stops[0][0],
+        destinationStationCode: t.stops.at(-1)[0],
+        ...extra,
+      }
+    }
+    const notices = {
+      summary: { updatedAt: stamp },
+      trains: [
+        change('15083', 'cancelled', 'CANCELLED'),
+        change('11701', 'not-started', 'RESCHEDULED', {
+          rescheduled: { station: { code: 'R' }, delayMinutes: 420 },
+        }),
+        change('20608', 'running', 'DIVERTED'),
+        change('66586', 'running', 'PARTIALLY_CANCELLED', {
+          partiallyCancelled: {
+            changeType: 'SOURCE',
+            shortOriginated: true,
+            newStation: { code: 'HLE' },
+          },
+        }),
+      ],
+    }
+    const local = numbered.get('66586')
+    const locAt = local.stops.findIndex(([code]) => code === 'HLE')
+    const [x, y] = point('HLE')
+    const map = {
+      success: true,
+      data: [
+        ['66586', 3, 0, y, x, 42, 1115 - local.stops[locAt][1], 0, 1, 'HLE', 24, 'CRLM', 35, 0],
+      ],
+      meta: { total: 1, timestamp: stamp, observedAtMs: [now] },
+    }
+    await page.addInitScript(
+      ({ notices, map }) => {
+        window.syntheticNotices = notices
+        window.syntheticMap = map
+      },
+      { notices, map },
+    )
+    await page.clock.setFixedTime(new Date(now))
+    await open('?train=15083&date=2026-12-18')
+    await visible('.notice:has-text("reported cancelled")')
+    assert.equal(await page.locator('.dashboard-stats').count(), 0)
+    assert.equal(await page.locator('.progress-line').count(), 0)
+    assert(await loc('.actions button:has-text("Follow")').isDisabled())
+    assert(await loc('.actions button:has-text("Ride 3D")').isDisabled())
+    await visible('.report:has-text("Service notice")')
+    await page.waitForFunction(() => !window.inkLabels().some((s) => /^15083/.test(s.label)))
+    await routeIsDrawn(page, phone, false)
+    await snap('cancelled')
+    await open('?station=MHT')
+    await visible('.departure.cancelled:has-text("15083")')
+    assert(await loc('.departure.cancelled:has-text("15083")').isDisabled())
+    await snap('cancelled-board')
+    await open('?train=11701&date=2026-12-18')
+    await visible('.notice:has-text("Rescheduled to")')
+    await visible('.notice:has-text("21:35")')
+    await visible('.trip-sub:has-text("21:35")')
+    await visible('.report:has-text("Departure unconfirmed")')
+    assert(!(await loc('.trip-sub').innerText()).includes('14:35'))
+    assert(await loc('.actions button:has-text("Follow")').isDisabled())
+    assert(await loc('.actions button:has-text("Ride 3D")').isDisabled())
+    assert.equal(await page.locator('.wide-link:has-text("Preview from departure")').count(), 0)
+    await page.waitForFunction(() => !window.inkLabels().some((s) => /^11701/.test(s.label)))
+    await snap('rescheduled')
+    await open('?train=66586&date=2026-12-18')
+    await visible('.notice:has-text("Starts at")')
+    await visible('.report:has-text("Map estimate")')
+    assert.equal(await page.locator('.stop-row:has-text("Skipped")').count(), 2)
+    assert.match(await loc('.trip-ends').innerText(), /Heelalige/i)
+    await snap('short-origin')
+    await open('?train=20608&date=2026-12-18')
+    await visible('.notice:has-text("Diverted")')
+    assert(await loc('.actions button:has-text("Follow")').isDisabled())
+    await visible('.report:has-text("Service notice")')
+    await routeIsDrawn(page, phone, false)
+    await snap('diverted')
+    await click('[aria-label="Close details"]')
+    await click('[aria-label="Train counts and coverage"]')
+    await visible('.network-coverage summary')
+    await click('.network-coverage summary')
+    await visible('.changed-service:has-text("15083")')
+    await snap('updates')
+    assert.equal(await page.evaluate(() => window.mapChecks), 1)
+    assert.equal(await page.evaluate(() => window.changeChecks), 1)
+    await page.clock.setFixedTime(new Date(now + 2 * MIN))
+    await page.waitForFunction(
+      () => !document.querySelector('[aria-label="Refresh network reports"]').disabled,
+    )
+    assert.equal(await page.evaluate(() => window.mapChecks), 1)
+    assert.equal(await page.evaluate(() => window.changeChecks), 1)
+    await click('[aria-label="Refresh network reports"]')
+    await page.waitForFunction(() => window.mapChecks === 2 && window.changeChecks === 2)
+    await page.evaluate(() => sessionStorage.setItem('stale', '1'))
+    await open('?train=15083&date=2026-12-18')
+    await visible('.notice:has-text("changes may be missing")')
+    await visible('.dashboard-stats')
+    assert.equal(await page.locator('.notice:has-text("reported cancelled")').count(), 0)
+    await page.evaluate(() => {
+      sessionStorage.removeItem('stale')
+      sessionStorage.setItem('pages', '1')
+    })
+    await open('')
+    await click('[aria-label="Train counts and coverage"]')
+    await visible('.network-coverage button:has-text("Load more service changes"):enabled')
+    await click('.network-coverage button:has-text("Load more service changes")')
+    await page.waitForFunction(
+      () =>
+        window.changeChecks === 2 &&
+        !document
+          .querySelector('.network-coverage')
+          ?.innerText.includes('Load more service changes'),
+    )
+    await click('.network-coverage summary')
+    await visible('.changed-service:has-text("12627")')
+    assert.equal(await page.evaluate(() => window.mapChecks), 1)
+    await page.evaluate(() => sessionStorage.removeItem('pages'))
+    console.log(
+      tag,
+      'dated cancellation, reschedule, board, pagination, stale feed and disabled ride OK',
+    )
+  }
   async function reportChecks() {
     const t = numbered.get('66586')
     const date = '2026-12-15'
@@ -246,7 +423,10 @@ async function features(browser, engine, width) {
     if (shots && !phone)
       await loc('.panel').screenshot({ path: resolve(shots, tag + '-estimate-panel.png') })
 
-    const stamp = halt - 8 * MIN
+    // The event clock stays fixed when a new timetable changes the expected
+    // halt. An updated envelope must not replace this older departure time.
+    const stamp = halt - 2 * MIN
+    const departed = origin + (17 * 60 + 55) * MIN
     const update = {
       train_number: t.num,
       start_date: date,
@@ -255,7 +435,7 @@ async function features(browser, engine, width) {
       days_schedule: t.stops.map(([station_code, , d], i) => ({
         station_code,
         sch_departure_tm: (origin + d * MIN) / 1000,
-        ...(i === 0 ? { actual_departure_tm: stamp / 1000 } : {}),
+        ...(i === 0 ? { actual_departure_tm: departed / 1000 } : {}),
         ...(i === 1 ? { cancelled: true, platform: '7' } : {}),
       })),
     }
@@ -466,6 +646,7 @@ async function features(browser, engine, width) {
       await snap('sparse')
     }
     await reportChecks()
+    await changeChecks()
     console.log(tag, 'estimated stops, skipped calls and out-of-order refresh OK')
     assert.deepEqual(errors, [])
     console.log(

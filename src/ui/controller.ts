@@ -10,12 +10,22 @@ import {
 } from 'react'
 import { type Scenery, type Adventure, type Ride, rideAt, adventures } from '../core/rides'
 import { numbered, point, stations, trains, type Train, type Point } from '../core/catalog'
-import { active, run, runId, closestDay, inProgress, enabled, type Run } from '../core/motion'
+import {
+  active,
+  run,
+  runId,
+  closestDay,
+  inProgress,
+  enabled,
+  hiddenPosition,
+  type Run,
+} from '../core/motion'
 import { timeAt, sights } from '../core/sights'
 import { exampleTrains, firstView, viewingLead } from '../core/places'
 import { route, clamp } from '../core/geometry'
 import { answer, type Question, type Regions } from '../core/questions'
 import { instant, realTime, simulation, today, MIN, DAY, start } from '../core/time'
+import { useServiceChanges } from './useServiceChanges'
 import { useTrainReports } from './useTrainReports'
 import { useDelays } from './useDelays'
 import { useMystery } from './useMystery'
@@ -159,12 +169,23 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     clearTimeout(toast.current)
     toast.current = window.setTimeout(() => setMessage(''), 3400)
   }, [])
-  const { fixes, check, checking, fail, formations, setFormations, loadSchedule, resetRequests } =
-    useTrainReports(notify)
+  const {
+    fixes: localFixes,
+    applyBoard,
+    check,
+    checking,
+    fail,
+    formations,
+    setFormations,
+    loadSchedule,
+    resetRequests,
+  } = useTrainReports(notify)
   const locationId = useRef(0)
   const redirect = useRef(false)
   const [returnPose, setReturnPose] = useState<Pose>()
   const { now, clock, setTime } = useMapClock(three, journey, Boolean(menu || preparing))
+  const updates = useServiceChanges(localFixes, now, clock.live, complete, tracks)
+  const { fixes } = updates
   const [clockBefore, setClockBefore] = useState<typeof clock>()
   const [replayFix, setReplayFix] = useState<Run['fix']>()
   const trainPage = page.kind === 'train' ? page : undefined
@@ -281,6 +302,11 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     }
     setReturnPose(undefined)
   }
+  useEffect(() => {
+    if (!clock.live || !selected || !hiddenPosition(selected)) return
+    setFollow(false)
+    if (three && !journey) endRide()
+  }, [selected?.phase, selected?.fix, clock.live, three, journey])
   function recordEntry() {
     stack.current.push({
       page,
@@ -475,9 +501,20 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     if (selected && !routeReady) void prioritizeRoute(selected.train.num)
   }, [selected?.train.num, routeReady])
   // A train can be selected on the first, compact map. Check its latest
-  // report once the route data is ready. Never poll the report provider.
+  // report once the route data is ready. A projected departure or a new
+  // batch changing the active state must never trigger a background lookup.
+  const checkable =
+    !!selected &&
+    !selected.train.external &&
+    (inProgress(selected) ||
+      (selected.phase === 'arrived' &&
+        !selected.fix &&
+        selected.mins - selected.times.at(-2)! < 12 * 60) ||
+      (selected.phase === 'waiting' &&
+        selected.fix?.revisedDeparture !== undefined &&
+        selected.fix.revisedDeparture <= now))
   useEffect(() => {
-    if (routeReady && clock.live && selected && !selected.train.external && inProgress(selected)) {
+    if (routeReady && clock.live && selected && checkable) {
       void check(selected.train, selected.day)
     }
   }, [routeReady, selected?.id, clock.live])
@@ -538,7 +575,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
       return
     }
     const r = data ? run(data.train, data.day, data.ts) : selected
-    if (!r) return
+    if (!r || hiddenPosition(r)) return
     if (data) {
       navigate({ kind: 'train', t: data.train, day: data.day }, { snap: 'mini' })
       remember(data.train.num)
@@ -720,7 +757,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     if (!moving) notify('Between runs · Showing the next departure')
   }
   function jumpToTrain(r: Run) {
-    if (r.phase === 'cancelled') return
+    if (hiddenPosition(r)) return
     changeTime(start(r.day) + (r.train.times[1] + 0.4) * MIN, 10)
     setView({ kind: 'point', p: point(r.train.stops[0][0]), z: 13 })
     setFollow(true)
@@ -781,7 +818,7 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
   // Leaving the train cancels the intent, even on a very slow connection.
   useEffect(() => {
     if (!pendingRide || !ready || !selected) return
-    if (pendingRide.num !== selected.train.num || three || selected.phase === 'cancelled') {
+    if (pendingRide.num !== selected.train.num || three || hiddenPosition(selected)) {
       setPendingRide(undefined)
       return
     }
@@ -979,6 +1016,8 @@ export function useDashboard(phase: LoadPhase, priority?: readonly string[]) {
     checking,
     check,
     fail,
+    updates,
+    applyBoard,
     fixes: clock.live ? fixes : {},
     missing,
     intro,

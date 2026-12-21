@@ -1,6 +1,6 @@
 # How to read a train estimate
 
-If you heard a train go by, start with **Nearby** and compare the first few candidates. A recent report on a train can help rule it in or out. A late train can be much farther back than the map suggests, especially if nobody has checked that run. Confirm travel plans with [NTES](https://enquiry.indianrail.gov.in/mntes/).
+If you heard a train go by, start with **Nearby** and compare the first few candidates. A recent report on a train can help rule it in or out. A late train can be much farther back than the map suggests, especially if no recent update is available. Confirm travel plans with [NTES](https://enquiry.indianrail.gov.in/mntes/).
 
 ## Reading the card
 
@@ -18,10 +18,30 @@ These [test examples](../tests/features.mjs) use a simulated report. The skipped
 
 1. The [timetable builder](../scripts/timetable.py) infers operating days and stop sequences from [pjay-in’s NTES archive](https://huggingface.co/datasets/pjay-in/indian-railways-delays). Separate [regional timetables](../NOTICE.md#included-material) supplement that coverage. The [snapshot](../public/data/snapshot.json) is refreshed manually. Changes, diversions and cancellations can be missing.
 2. The [timing model](../scripts/pack.py) combines scheduled times, typical delays and [measured section durations](../scripts/run_times.py). It fits these clocks together subject to minimum travel and dwell times. The [motion code](../src/core/motion.ts) moves each dated run along a mapped railway, allowing time for acceleration and braking. The national count can include two different departures of the same service.
-3. Selecting an eligible running train on the live map requests Where Is My Train status through [Loko](https://loko.devh.in/docs). The request is for one number and origin date. Imported regional services, parcel trains and external lookups use the timetable. There is no continuous national GPS feed. [Train reports](../src/core/reports.ts) older than 30 minutes are rejected. Previously accepted observations can still anchor a projection as they age.
-4. **Check reports** on a station board separately requests that station through Loko. [Board checks](../src/core/boardReports.ts) require a matching visit, origin date and schedule before a report can change a time. An event needs a dated observation before it gets a tick. The browser keeps a checked board for 15 minutes and rechecks the 45-minute limit on individual updates. The [station comparison](roadmap.md#4-station-disruption-index) has stricter rules.
+3. When a visitor opens the live map, [Network updates](../src/ui/useServiceChanges.ts) requests service changes and a position snapshot through [Loko](https://loko.devh.in/docs). Open the train count to check coverage or refresh. The map never polls. The fraction with recent reports measures coverage. It cannot tell you how many trains are in the correct place.
+4. [Map reports](../src/core/networkReports.ts) must match the journey date, schedule and mapped railway. Both the batch time and the individual train’s timestamp matter. A row older than 30 minutes can guide a projection up to 90 minutes old only at a booked departure whose clock, delay and next station agree. It stays out of the recent count. A map update never grants a check mark or establishes speed.
+5. [Notices](../src/core/serviceChanges.ts) apply to a train number and its **origin date in India**. A confirmed full cancellation removes the moving pin and leaves a cancelled row on the station board. A new departure shifts future estimates. Shortened journeys use the portion we can identify. When a diversion or partial cancellation lacks a verified route, the pin stays hidden. The published schedule remains available. An incomplete list, a delayed report or an outage can still leave missing or incorrect pins.
+6. Selecting an eligible train requests Where Is My Train status through Loko for that number and date. [Train reports](../src/core/reports.ts) older than 30 minutes are rejected on receipt. The source may have updated since the last station event. Only an observed time gets a tick. Earlier evidence can anchor a later projection as it ages. Imported regional timetables, parcel trains and external lookups have no automatic individual check.
+7. **Check reports** on a station board separately requests that station through Loko. [Board checks](../src/core/boardReports.ts) require a matching visit, origin date and schedule before a report can change a time. An event needs a dated observation before it gets a tick. The browser keeps a checked board for 15 minutes and rechecks the 45-minute limit on individual updates. A matching, [recent station event](../src/core/stationFixes.ts) can also correct the map. A cancellation at one station cannot cancel the whole journey. The [station comparison](roadmap.md#4-station-disruption-index) has stricter rules.
 
-## A dated check
+## How much do earlier reports help?
+
+This is an **offline simulation**. We froze the 14 December 2026 timetable and historical model (`562f932751c5`). We tested departures starting 15–17 December, with completed records available through 20 December. We compared the same 241,999 intermediate arrivals on matching schedules and mapped sections. Missing pins counted as misses. We hid the target arrival and later events until after each prediction.
+
+| Information available to the simulation | Visible and within both 10 route km and 15 min | Visible over 50 route km away | Missing |
+| --- | ---: | ---: | ---: |
+| Timetable and historical model | 157,131 (64.9%) | 12,567 | 7,602 |
+| Origin departure only, when available | 163,331 (67.5%) | 9,783 | 4,084 |
+| One map snapshot using the last eligible departure | 221,517 (91.5%) | 1,985 | 1,101 |
+| Prior departures retained during the journey | 222,689 (92.0%) | 596 | 727 |
+
+For the last two rows we allowed a 15-minute reporting lag. We supplied earlier recorded departures at their station coordinates. The snapshot admitted a point on 222,458 checks. The last row kept earlier evidence even across long gaps. Production coverage, signal quality and delays in delivery vary. **These percentages cannot establish live accuracy.** The archive cannot locate a moving train between stations.
+
+Of 734 archived full cancellations, 224 would have appeared as moving services on the frozen timetable. Supplying a matching simulated notice removed all 224 dated pins. This measures how the app handles a notice. It gives no information about whether a real notice arrived before departure.
+
+[Reproduce the comparison](../scripts/README.md#check-the-installed-map-against-later-runs). With each refresh, compare coverage, missing trains and large errors alongside the headline percentage. For field checks, record the train number, origin date, location, event type and both timestamps. Check the same dated train on [NTES](https://enquiry.indianrail.gov.in/mntes/). A recent map point alone cannot confirm the actual location.
+
+## Earlier timing and Nearby checks
 
 We tested snapshot `562f932751c5` from 14 December 2026 against the 15 and 16 December archive files. Only later starts, completed runs, enabled days and matching endpoints qualified. For each arrival we matched the station in order, allowed a schedule difference of up to ten minutes and excluded reversed clocks and extreme timestamps. Errors below are absolute. P90 means nine in ten errors were at or below that value.
 
@@ -38,4 +58,4 @@ At **124,736 intermediate arrivals**, the median distance along the route from t
 
 For **2,000** reproducibly sampled intermediate arrivals, we placed a pin at the station at the reported time with a 5 km radius and no fresh reports. The correct dated run ranked first **1,194 times** and in the top three **1,724 times**. Rural trackside sightings, cancelled services and trains absent from the snapshot are outside this test. Some long journeys were still incomplete at the end of the archive window.
 
-[Repeat the test offline](../scripts/README.md#check-the-installed-map-against-later-runs). For a separate seven-day timing test, use the [snapshot evaluation](../scripts/README.md#update-the-railway-snapshot).
+These earlier results describe the 14 December release and its original replay code. For a separate seven-day timing test, use the [snapshot evaluation](../scripts/README.md#update-the-railway-snapshot).
