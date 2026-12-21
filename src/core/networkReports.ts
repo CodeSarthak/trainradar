@@ -1,5 +1,5 @@
 import { numbered, point, stations, type Point, type Train } from './catalog.ts'
-import { nearestOn, route } from './geometry.ts'
+import { km as distanceKm, nearestOn, route } from './geometry.ts'
 import {
   enabled,
   expectedDwell,
@@ -84,12 +84,26 @@ function locate(
         booked >= t.stops[i][2] - 2 &&
         booked <= t.stops[i + 1][1] + 2
       if (late || distance > 0.65 || !stationPair(t, i, station, next, at, approach)) continue
-      if (
-        conflict &&
-        (Math.abs(position - fromKm) > Math.max(30, position * 0.25) ||
-          Math.abs(position - toKm) > leg.total + Math.max(30, position * 0.15))
-      )
+      if (conflict && Math.abs(position - toKm) > leg.total + Math.max(30, position * 0.15))
         continue
+      if (conflict && Math.abs(position - fromKm) > Math.max(30, position * 0.25)) {
+        // Different kilometre origins can put the current marker well past
+        // the next one. Require a position at the named station itself, a
+        // consistent booked destination for this leg and a close clock.
+        const departure = t.stops[i][2]
+        const planned = departure + (t.stops[i + 1][1] - departure) * (at / leg.total)
+        if (
+          !departed ||
+          t.regional ||
+          fromKm <= toKm ||
+          next !== t.stops[i + 1][0] ||
+          Math.abs(trip.starts[i + 1] - toKm) > Math.max(12, toKm * 0.06) ||
+          Math.abs(position - fromKm) > Math.max(200, position / 3) ||
+          distanceKm(p, point(station)) > 0.65 ||
+          Math.abs(booked - planned) > 12
+        )
+          continue
+      }
       if (t.regional && (booked < t.stops[i][1] - 10 || booked > t.stops[i + 1][2] + 10)) continue
       if (alternative) return
       alternative = { index: i, km: at, error: distance, recovered: true }
