@@ -43,6 +43,17 @@ export function applyServiceWindows(
   make: (service: Service) => Train,
 ) {
   const additions: Train[] = []
+  // Konark reaches Dadar two days after leaving Bhubaneswar New.
+  const konark = numbered.get('11020')
+  if (
+    asof >= '2026-11-16' &&
+    asof <= '2027-01-15' &&
+    konark?.stops[0][0] === 'BBSN' &&
+    konark.stops.at(-1)?.[0] === 'DR'
+  ) {
+    konark.firstDay = Date.parse('2026-11-14') / DAY
+    konark.lastDay = Date.parse('2027-01-13') / DAY
+  }
   if (asof !== snapshot) return additions
   for (const entry of changes) {
     const { num, from, to } = entry

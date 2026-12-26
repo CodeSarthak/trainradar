@@ -489,6 +489,38 @@ test(
     }
   },
 )
+test('11020 reaches Dadar two days after its origin date during the CSMT block', () => {
+  const short = makeTrain([
+    '11020',
+    'KONARK EXPRESS',
+    'MEX',
+    127,
+    [
+      ['BBSN', 880, 880],
+      ['DR', 3040, 3040],
+    ],
+    [],
+  ])
+  const table = new Map([[short.num, short]])
+  applyServiceWindows('2026-12-25', table, makeTrain)
+  const last = today(Date.parse('2027-01-13'))
+  assert.ok(enabled(short, last))
+  assert.ok(!enabled(short, last + 1))
+  const full = makeTrain([
+    '11020',
+    'KONARK EXPRESS',
+    'MEX',
+    127,
+    [
+      ['BBSN', 880, 880],
+      ['CSMT', 3135, 3135],
+    ],
+    [],
+  ])
+  applyServiceWindows('2026-12-25', new Map([[full.num, full]]), makeTrain)
+  assert.ok(enabled(full, last + 1))
+})
+
 test('a new snapshot, different route or native replacement cannot inherit old service windows', () => {
   const scheduled = () =>
     makeTrain([

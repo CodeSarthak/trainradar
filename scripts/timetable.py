@@ -82,8 +82,42 @@ def source(files):
     return db
 
 
+def dadar_terminations(db, last_day):
+    """Use the completed section of 11020 during the CSMT block (docs/accuracy.md)."""
+    if not date(2026, 11, 16) <= last_day <= date(2027, 1, 15):
+        return
+    # The archive still lists CSMT after Dadar. Require the booked endpoints,
+    # a reported start and a Dadar arrival with no evidence of onward travel.
+    db.execute("""
+        create temp table short_runs as
+        select d, max(seq) filter (where code='DR') terminal
+        from raw where num='11020' and d between '2026-11-14' and '2027-01-13'
+        group by d
+        having bool_and(status='partially_cancelled')
+           and min_by(code,seq)='BBSN' and max_by(code,seq)='CSMT'
+           and countif(code='BBSN')=1 and countif(code='BBSN' and dep is not null)=1
+           and countif(code='DR')=1 and countif(code='DR' and arr is not null and dep is null)=1
+           and count(*)=count(distinct seq)
+           and max(a) filter (where code='DR') // 1440=2
+           and terminal=max(seq)-1
+           and countif(code='CSMT' and (arr is not null or dep is not null))=0
+        """)
+    # Only the timetable builder uses this working table. Keep the normal
+    # repeat and recency checks, and never count a departure at Dadar.
+    db.execute("""
+        delete from raw using short_runs s
+        where num='11020' and raw.d=s.d and seq>s.terminal
+        """)
+    db.execute("""
+        update raw set status='completed', b=if(seq=s.terminal,a,b)
+        from short_runs s where num='11020' and raw.d=s.d
+        """)
+
+
 def generate(files, out):
     db = source(files)
+    last_day = date.fromisoformat(Path(files[-1]).stem)
+    dadar_terminations(db, last_day)
     db.execute("""create temp table runs as
         select num,d,status,min(a) s,max(b) e,min_by(code,seq) src,max_by(code,seq) dst,
         arg_max(cat,seq) cat, count(*) n from raw group by 1,2,3""")
@@ -96,7 +130,6 @@ def generate(files, out):
     db.execute("""create temp table observed as
       select r.num,r.d,c.seq,r.arr,r.dep,c.a,c.b from raw r join canonical c using(num,seq,code)
       where r.status='completed' and abs(r.a-c.a)<=10 and abs(r.b-c.b)<=10""")
-    last_day = date.fromisoformat(Path(files[-1]).stem)
     evidence = collections.defaultdict(list)
     for n, d, status in db.execute("""select r.num,r.d,r.status from runs r join latest l using(num)
         where r.src=l.src and r.dst=l.dst""").fetchall():

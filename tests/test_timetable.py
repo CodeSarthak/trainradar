@@ -1,5 +1,6 @@
 """Small synthetic examples. No NTES downloads or production tables."""
 
+from datetime import date
 import json
 from pathlib import Path
 import tempfile
@@ -8,7 +9,7 @@ import unittest
 import duckdb
 from scripts.evaluate import score_calls
 from scripts.replay import export_events
-from scripts.timetable import midnight_calls, source
+from scripts.timetable import dadar_terminations, midnight_calls, source
 
 
 class EvaluationTests(unittest.TestCase):
@@ -89,6 +90,39 @@ class EvaluationTests(unittest.TestCase):
             # minutes after the frozen 200, two after the revised 208.
             self.assertEqual(
                 db.execute('select * from scores').fetchall(), [('MEX', 10, 6, 56, 50, 54, 60)]
+            )
+
+
+class DadarTests(unittest.TestCase):
+    def test_only_the_reported_short_working_counts(self):
+        with duckdb.connect() as db:
+            db.execute("""
+                create table raw as
+                select '11020' num, date '2026-12-01'+i::int d, 'partially_cancelled' status,
+                       seq, code, a, b, arr, dep
+                from range(7) days(i) cross join (values
+                    (1, 'BBSN', 880, 880, null, 0),
+                    (2, 'BBS', 900, 920, 1, 2),
+                    (3, 'DR', 3040, 3043, 10, null),
+                    (4, 'CSMT', 3135, 3135, null, null)
+                ) calls(seq,code,a,b,arr,dep);
+                update raw set status='diverted' where day(d)=2;
+                update raw set arr=null where day(d)=3 and code='DR';
+                update raw set dep=5 where day(d)=4 and code='DR';
+                update raw set arr=9 where day(d)=5 and code='CSMT';
+                update raw set num='11019' where day(d)=6;
+                update raw set dep=null where day(d)=7 and code='BBSN';
+            """)
+            dadar_terminations(db, date(2027, 1, 16))
+            self.assertEqual(db.execute('select count(*) from raw').fetchone(), (28,))
+            dadar_terminations(db, date(2026, 12, 20))
+            self.assertEqual(
+                db.execute("""select code,b,dep from raw where status='completed'
+                              order by seq""").fetchall(),
+                [('BBSN', 880, 0), ('BBS', 920, 2), ('DR', 3040, None)],
+            )
+            self.assertEqual(
+                db.execute("select count(*) from raw where code='CSMT'").fetchone(), (6,)
             )
 
 

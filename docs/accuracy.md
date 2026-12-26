@@ -39,6 +39,12 @@ The [service windows](../src/core/serviceWindows.ts) apply to the **20 December 
 
 Recheck these routes on a timetable refresh. The adjustments do not carry over to a different snapshot, which may already include new numbers or extensions. Station totals and the network summary count only numbers in service at the snapshot date.
 
+### Konark Express at Dadar
+
+[Central Railway's CSMT block](https://theprint.in/india/cr-extends-traffic-power-blocks-for-csmt-redevelopment/3122270/) runs through 15 January 2027. Train 11020 reaches Dadar two days after leaving Bhubaneswar New, so the last origin date covered here is 13 January.
+
+The [pjay-in archive](https://huggingface.co/datasets/pjay-in/indian-railways-delays/tree/a8e13ce93badaf85ddb73539516669c95edb87d8/data/2026) for 16 November–20 December 2026 has 34 partial runs and one diversion for 11020. The first origin date in these files is 14 November. The timetable builder counts the section to Dadar only on partial runs with a reported start, a Dadar arrival and no report onward. It excludes the diversion. The normal weekday checks still apply.
+
 ### Temporary endpoints at Siliguri
 
 The [calendar](../src/core/serviceCalendar.ts) preserves the operating part of four services when the report feed misses a partial cancellation. The [archived runs](https://huggingface.co/datasets/pjay-in/indian-railways-delays) confirm these changes through 20 December. We checked each direction separately for 21 and 22 December in [NTES](https://enquiry.indianrail.gov.in/mntes/).
