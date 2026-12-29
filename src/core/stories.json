@@ -168,6 +168,10 @@
     "duronto": {
       "publisher": "Ministry of Railways",
       "url": "https://www.pib.gov.in/newsite/erelcontent.aspx?lang=2&reg=48&relid=62925"
+    },
+    "nashik": {
+      "publisher": "The Imperial Gazetteer of India",
+      "url": "https://dsal.uchicago.edu/cgi-bin/reference/gazetteer/query.py?object=413&bookid=DS405.1.I34_V18&display_type=page_display"
     }
   },
   "stories": [
@@ -756,6 +760,13 @@
       ],
       "text": "The Tripura Sundari Express set off from here for New Delhi on its first run on 31 July 2016.",
       "source": "tripura"
+    },
+    {
+      "stations": [
+        "NK"
+      ],
+      "text": "Nashik city lies five miles from this station. A tramway along the road, opened in 1891, once carried 150,000 passengers a year.",
+      "source": "nashik"
     }
   ]
 }
